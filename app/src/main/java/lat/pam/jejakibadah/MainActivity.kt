@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import lat.pam.jejakibadah.ui.theme.JejakIbadahTheme
 
 class MainActivity : ComponentActivity() {
@@ -33,12 +36,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            // 0 = Terang, 1 = Gelap, 2 = Sistem (nantinya dibaca dari DataStore UserPreferences)
+            val authViewModel: AuthViewModel = viewModel()
+            val authState by authViewModel.uiState.collectAsState()
+
+            // 0 = Terang, 1 = Gelap, 2 = Sistem
             var themeMode by rememberSaveable { mutableIntStateOf(2) }
             var currentTab by rememberSaveable { mutableIntStateOf(0) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             var isOnboardingCompleted by rememberSaveable { mutableStateOf(false) }
-            var userAccountEmail by rememberSaveable { mutableStateOf<String?>(null) }
+
+            // Jika sesi login tersimpan di SQLite/SharedPreferences, lewati layar Login otomatis
+            LaunchedEffect(authState.currentUser) {
+                if (authState.currentUser != null) {
+                    isOnboardingCompleted = true
+                }
+            }
 
             val useDarkTheme = when (themeMode) {
                 0 -> false
@@ -100,16 +112,16 @@ class MainActivity : ComponentActivity() {
                         when (route) {
                             "onboarding" -> {
                                 LoginScreen(
+                                    authViewModel = authViewModel,
                                     isDarkTheme = useDarkTheme,
                                     onToggleTheme = {
                                         themeMode = if (useDarkTheme) 0 else 1
                                     },
                                     onLoginSuccess = {
-                                        userAccountEmail = "hamba.allah@domain.id"
                                         isOnboardingCompleted = true
                                     },
                                     onContinueOffline = {
-                                        userAccountEmail = null
+                                        authViewModel.continueAsOfflineGuest()
                                         isOnboardingCompleted = true
                                     },
                                     onNavigateBack = {
@@ -120,14 +132,16 @@ class MainActivity : ComponentActivity() {
                             "settings" -> {
                                 SettingsScreen(
                                     selectedThemeMode = themeMode,
-                                    userEmail = userAccountEmail,
+                                    userEmail = authState.currentUser?.email,
                                     onThemeModeChange = { themeMode = it },
                                     onOpenLogin = {
                                         showSettings = false
                                         isOnboardingCompleted = false
                                     },
                                     onLogout = {
-                                        userAccountEmail = null
+                                        authViewModel.logout()
+                                        showSettings = false
+                                        isOnboardingCompleted = false
                                     },
                                     onNavigateBack = { showSettings = false }
                                 )

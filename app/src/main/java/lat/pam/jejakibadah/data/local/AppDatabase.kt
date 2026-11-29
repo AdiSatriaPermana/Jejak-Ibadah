@@ -19,7 +19,7 @@ import lat.pam.jejakibadah.data.local.entity.PrayerSettingEntity
         IbadahTypeEntity::class,
         IbadahLogEntity::class,
         PrayerSettingEntity::class,
-        DzikirEntity::class
+        DzikirEntity::class,
     ],
     version = 1,
     exportSchema = false
@@ -39,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jejak_ibadah_db"
                 )
+                    .fallbackToDestructiveMigration()
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance

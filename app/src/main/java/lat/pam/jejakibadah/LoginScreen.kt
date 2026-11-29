@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,10 +29,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -39,27 +43,35 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import lat.pam.jejakibadah.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
+    authViewModel: AuthViewModel = viewModel(),
     isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onToggleTheme: () -> Unit = {},
     onLoginSuccess: () -> Unit = {},
     onContinueOffline: () -> Unit = {},
     onNavigateBack: () -> Unit = {}
 ) {
+    val uiState by authViewModel.uiState.collectAsState()
+    val focusManager = LocalFocusManager.current
+
+
     // 0 = Masuk, 1 = Daftar
     var authTab by remember { mutableIntStateOf(0) }
     var fullName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("hamba.allah@domain.id") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberMe by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // BottomSheet Reset Password Lokal
     var showForgotSheet by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
+    var newResetPassword by remember { mutableStateOf("") }
     var resetSentMessage by remember { mutableStateOf<String?>(null) }
 
     val screenBg = MaterialTheme.colorScheme.background
@@ -88,7 +100,6 @@ fun LoginScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Tombol Kembali / Lewati ke Offline
                     Surface(
                         onClick = onNavigateBack,
                         shape = CircleShape,
@@ -106,7 +117,6 @@ fun LoginScreen(
                         }
                     }
 
-                    // Badge Tengah: AMAN & TERENKRIPSI (Sesuai Prototipe Hal. 1)
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -125,7 +135,7 @@ fun LoginScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "AMAN & TERENKRIPSI",
+                                text = "SQLITE TERENKRIPSI",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp,
@@ -136,7 +146,6 @@ fun LoginScreen(
                         }
                     }
 
-                    // Toggle Light / Dark Mode
                     Surface(
                         onClick = onToggleTheme,
                         shape = CircleShape,
@@ -157,11 +166,13 @@ fun LoginScreen(
             }
         }
     ) { innerPadding ->
+        // PENTING: .imePadding() mencegah keyboard menutupi input email & password
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -173,7 +184,7 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Hero Brand Identity (Sesuai Prototipe Hal. 1)
+                // 1. Hero Brand Identity
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
@@ -236,7 +247,7 @@ fun LoginScreen(
                         text = if (authTab == 0) {
                             "Selamat Datang Kembali. Lanjutkan pencatatan ritme spiritual harian Anda."
                         } else {
-                            "Buat akun untuk mencadangkan streak dan riwayat ibadah Anda secara otomatis."
+                            "Daftar akun lokal untuk menyimpan catatan salat dan dzikir Anda."
                         },
                         fontSize = 12.sp,
                         color = secondaryText,
@@ -266,7 +277,7 @@ fun LoginScreen(
                                 .background(if (active) BrandBlue else Color.Transparent)
                                 .clickable {
                                     authTab = index
-                                    errorMessage = null
+                                    authViewModel.clearError()
                                 }
                                 .padding(vertical = 9.dp),
                             contentAlignment = Alignment.Center
@@ -281,9 +292,12 @@ fun LoginScreen(
                     }
                 }
 
-                // 3. Tombol Masuk dengan Google (Pencadangan streak & ibadah otomatis)
+                // 3. Tombol Masuk Cepat Akun Demo / Google
                 Surface(
-                    onClick = onLoginSuccess,
+                    onClick = {
+                        authViewModel.continueAsOfflineGuest()
+                        onContinueOffline()
+                    },
                     shape = RoundedCornerShape(16.dp),
                     color = cardBg,
                     border = BorderStroke(1.dp, borderColor),
@@ -329,16 +343,13 @@ fun LoginScreen(
                     }
                 }
 
-                // Divider "ATAU DENGAN EMAIL"
+                // Divider
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = borderColor
-                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = borderColor)
                     Text(
                         text = "ATAU DENGAN EMAIL",
                         fontSize = 10.sp,
@@ -348,10 +359,7 @@ fun LoginScreen(
                         maxLines = 1,
                         softWrap = false
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = borderColor
-                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = borderColor)
                 }
 
                 // 4. Form Email & Kata Sandi
@@ -375,7 +383,10 @@ fun LoginScreen(
                                 )
                                 OutlinedTextField(
                                     value = fullName,
-                                    onValueChange = { fullName = it },
+                                    onValueChange = {
+                                        fullName = it
+                                        authViewModel.clearError()
+                                    },
                                     placeholder = { Text("Masukkan nama lengkap", fontSize = 13.sp) },
                                     leadingIcon = {
                                         Icon(
@@ -385,6 +396,10 @@ fun LoginScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    keyboardActions = KeyboardActions(
+                                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                    ),
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -404,7 +419,7 @@ fun LoginScreen(
                                 value = email,
                                 onValueChange = {
                                     email = it
-                                    errorMessage = null
+                                    authViewModel.clearError()
                                 },
                                 placeholder = { Text("hamba.allah@domain.id", fontSize = 13.sp) },
                                 leadingIcon = {
@@ -415,7 +430,13 @@ fun LoginScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -434,7 +455,7 @@ fun LoginScreen(
                                 value = password,
                                 onValueChange = {
                                     password = it
-                                    errorMessage = null
+                                    authViewModel.clearError()
                                 },
                                 placeholder = { Text("Minimal 6 karakter", fontSize = 13.sp) },
                                 leadingIcon = {
@@ -456,7 +477,20 @@ fun LoginScreen(
                                     }
                                 },
                                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (authTab == 0) {
+                                            authViewModel.login(email, password, rememberMe)
+                                        } else {
+                                            authViewModel.register(fullName, email, password)
+                                        }
+                                    }
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -493,16 +527,18 @@ fun LoginScreen(
                                     color = accentBlue,
                                     modifier = Modifier.clickable {
                                         resetEmail = email
+                                        newResetPassword = ""
                                         resetSentMessage = null
+                                        authViewModel.clearError()
                                         showForgotSheet = true
                                     }
                                 )
                             }
                         }
 
-                        if (errorMessage != null) {
+                        if (uiState.errorMessage != null) {
                             Text(
-                                text = errorMessage ?: "",
+                                text = uiState.errorMessage ?: "",
                                 fontSize = 12.sp,
                                 color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
                             )
@@ -511,14 +547,14 @@ fun LoginScreen(
                         // Tombol Utama: Masuk ke Akun / Daftar Akun
                         Button(
                             onClick = {
-                                if (email.isBlank() || !email.contains("@")) {
-                                    errorMessage = "Masukkan alamat email yang valid."
-                                } else if (password.length < 6) {
-                                    errorMessage = "Kata sandi minimal 6 karakter."
+                                focusManager.clearFocus()
+                                if (authTab == 0) {
+                                    authViewModel.login(email, password, rememberMe)
                                 } else {
-                                    onLoginSuccess()
+                                    authViewModel.register(fullName, email, password)
                                 }
                             },
+                            enabled = !uiState.isLoading,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = BrandBlue,
@@ -528,24 +564,35 @@ fun LoginScreen(
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text(
-                                text = if (authTab == 0) "Masuk ke Akun" else "Daftar Akun Baru",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (uiState.isLoading) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = if (authTab == 0) "Masuk ke Akun" else "Daftar Akun Baru",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                // 5. Opsi Akses Cepat Mode Offline (Tanpa Login)
+                // 5. Opsi Akses Cepat Mode Offline
                 TextButton(
-                    onClick = onContinueOffline,
+                    onClick = {
+                        authViewModel.continueAsOfflineGuest()
+                        onContinueOffline()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -555,10 +602,12 @@ fun LoginScreen(
                         color = secondaryText
                     )
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
 
-        // BottomSheet Lupa Kata Sandi
+        // BottomSheet Reset Kata Sandi langsung ke SQLite
         if (showForgotSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showForgotSheet = false },
@@ -569,18 +618,19 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Reset Kata Sandi",
+                        text = "Atur Ulang Kata Sandi",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = primaryText
                     )
                     Text(
-                        text = "Masukkan email terdaftar untuk menerima tautan pengaturan ulang kata sandi.",
+                        text = "Masukkan email akun lokal yang terdaftar dan kata sandi baru.",
                         fontSize = 13.sp,
                         color = secondaryText
                     )
@@ -588,6 +638,15 @@ fun LoginScreen(
                         value = resetEmail,
                         onValueChange = { resetEmail = it },
                         label = { Text("Alamat Email") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newResetPassword,
+                        onValueChange = { newResetPassword = it },
+                        label = { Text("Kata Sandi Baru (min. 6 karakter)") },
+                        visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -602,7 +661,9 @@ fun LoginScreen(
                     }
                     Button(
                         onClick = {
-                            resetSentMessage = "Tautan reset kata sandi telah dikirim ke $resetEmail."
+                            authViewModel.resetPassword(resetEmail, newResetPassword) {
+                                resetSentMessage = "Kata sandi berhasil diperbarui di SQLite."
+                            }
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
@@ -610,7 +671,7 @@ fun LoginScreen(
                             .fillMaxWidth()
                             .height(46.dp)
                     ) {
-                        Text("Kirim Tautan Reset", fontWeight = FontWeight.Bold)
+                        Text("Simpan Kata Sandi Baru", fontWeight = FontWeight.Bold)
                     }
                 }
             }

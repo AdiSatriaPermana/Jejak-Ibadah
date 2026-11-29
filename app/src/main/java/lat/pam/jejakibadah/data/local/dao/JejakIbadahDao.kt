@@ -47,4 +47,6 @@ interface JejakIbadahDao {
     // --- 5. HAPUS SEMUA DATA ---
     @Query("DELETE FROM ibadah_log")
     suspend fun clearAllLogs()
+
+
 }
