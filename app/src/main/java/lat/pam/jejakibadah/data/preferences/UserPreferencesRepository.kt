@@ -38,10 +38,14 @@ class UserPreferencesRepository(private val context: Context) {
         // --- Kalender Hijriah ---
         val HIJRI_CORRECTION = intPreferencesKey("hijri_correction")    // -1 | 0 | +1 hari
 
-        // TODO (Orang 2): tambahkan kunci lain sesuai kebutuhan modul
-        //  - Kota / latitude / longitude (dipakai Orang 1 untuk jadwal salat)
-        //  - Metode perhitungan, koreksi ihtiyati (menit), mode azan (dipakai Orang 1)
-        //  - Pengingat puasa sunnah
+        // --- Lokasi & jadwal salat (dipakai Orang 1 — jadwal salat/azan/GPS) ---
+        val KOTA = stringPreferencesKey("kota")                         // nama kota tampilan
+        val LATITUDE = stringPreferencesKey("latitude")                 // String agar presisi penuh
+        val LONGITUDE = stringPreferencesKey("longitude")
+        val METODE = intPreferencesKey("metode")                        // index metode perhitungan salat
+        val IHYATI_MENIT = intPreferencesKey("ihyati_menit")            // koreksi ihtiyati, menit
+        val MODE_AZAN = stringPreferencesKey("mode_azan")               // "ON" | "OFF" | "VIBRATE"
+        val PENGINGAT_PUASA = booleanPreferencesKey("pengingat_puasa")  // pengingat puasa sunnah
     }
 
     // --- Aliran data reaktif ---
@@ -53,6 +57,15 @@ class UserPreferencesRepository(private val context: Context) {
     val currentTab: Flow<Int> = context.userDataStore.data.map { it[Keys.CURRENT_TAB] ?: 0 }
     val onboardingDone: Flow<Boolean> = context.userDataStore.data.map { it[Keys.ONBOARDING_DONE] ?: false }
     val hijriCorrection: Flow<Int> = context.userDataStore.data.map { it[Keys.HIJRI_CORRECTION] ?: 0 }
+
+    // --- Lokasi & jadwal salat (Orang 1) ---
+    val kota: Flow<String> = context.userDataStore.data.map { it[Keys.KOTA] ?: "" }
+    val latitude: Flow<String> = context.userDataStore.data.map { it[Keys.LATITUDE] ?: "" }
+    val longitude: Flow<String> = context.userDataStore.data.map { it[Keys.LONGITUDE] ?: "" }
+    val metode: Flow<Int> = context.userDataStore.data.map { it[Keys.METODE] ?: 0 }
+    val ihYatiMenit: Flow<Int> = context.userDataStore.data.map { it[Keys.IHYATI_MENIT] ?: 0 }
+    val modeAzan: Flow<String> = context.userDataStore.data.map { it[Keys.MODE_AZAN] ?: "ON" }
+    val pengingatPuasa: Flow<Boolean> = context.userDataStore.data.map { it[Keys.PENGINGAT_PUASA] ?: false }
 
     // --- Penulisan ---
     suspend fun setSession(id: Int, email: String, name: String, remember: Boolean) {
@@ -87,6 +100,35 @@ class UserPreferencesRepository(private val context: Context) {
         context.userDataStore.edit { it[Keys.ONBOARDING_DONE] = done }
     }
 
-    // TODO (Orang 2): lengkapi setter/getter untuk seluruh kunci di atas + kunci baru,
-    // lalu sambungkan ke SettingsScreen.kt dan AuthViewModel.kt.
+    suspend fun setCurrentTab(tab: Int) {
+        context.userDataStore.edit { it[Keys.CURRENT_TAB] = tab }
+    }
+
+    // --- Lokasi & jadwal salat (Orang 1) ---
+    suspend fun setLokasi(kota: String, latitude: String, longitude: String) {
+        context.userDataStore.edit {
+            it[Keys.KOTA] = kota
+            it[Keys.LATITUDE] = latitude
+            it[Keys.LONGITUDE] = longitude
+        }
+    }
+
+    suspend fun setMetode(metode: Int) {
+        context.userDataStore.edit { it[Keys.METODE] = metode }
+    }
+
+    suspend fun setIHYatiMenit(menit: Int) {
+        context.userDataStore.edit { it[Keys.IHYATI_MENIT] = menit.coerceIn(-30, 30) }
+    }
+
+    suspend fun setModeAzan(mode: String) {
+        context.userDataStore.edit { it[Keys.MODE_AZAN] = mode }
+    }
+
+    suspend fun setPengingatPuasa(enabled: Boolean) {
+        context.userDataStore.edit { it[Keys.PENGINGAT_PUASA] = enabled }
+    }
+
+    // Sambungkan ke SettingsScreen.kt (Tema, CSV, Hapus Data) dan AuthViewModel.kt
+    // pada Fase 8–9.
 }
