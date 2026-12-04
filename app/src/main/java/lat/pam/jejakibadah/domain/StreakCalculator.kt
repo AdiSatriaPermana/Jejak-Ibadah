@@ -1,9 +1,11 @@
 package lat.pam.jejakibadah.domain
 
 import lat.pam.jejakibadah.data.local.entity.IbadahLogEntity
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
- * KERANGKA — Logika perhitungan streak non-judgmental (PDF modul 2).
+ * Logika perhitungan streak non-judgmental (PDF modul 2).
  *
  * Pemilik tugas: Orang 2 (feat/backend-streak-persistensi).
  * Aturan status pada ibadah_log.status:
@@ -16,19 +18,65 @@ import lat.pam.jejakibadah.data.local.entity.IbadahLogEntity
  */
 object StreakCalculator {
 
+    /** Status yang dihitung memperpanjang rentetan. */
+    private val STATUS_AKTIF = setOf("TEPAT_WAKTU", "TERLAMBAT", "FREEZE")
+
+    private fun parse(tanggal: String): LocalDate? = try {
+        LocalDate.parse(tanggal)
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
     /** Rentetan hari aktif terakhir per jenis ibadah. */
     fun streakAktif(logs: List<IbadahLogEntity>, tanggalHariIni: String): Int {
-        TODO("Orang 2: urutkan tanggal turun, lanjutkan selama TEPAT_WAKTU/TERLAMBAT/FREEZE, berhenti saat JEDA/BELUM/tanpa log")
+        val hariIni = parse(tanggalHariIni) ?: return 0
+        val statusPerTanggal = logs.associateBy({ it.tanggal }, { it.status })
+
+        // Hari ini sudah JEDA/BELUM -> rentetan putus hari ini.
+        val statusHariIni = statusPerTanggal[tanggalHariIni]
+        if (statusHariIni != null && statusHariIni !in STATUS_AKTIF) return 0
+
+        // Mulai dari hari ini bila sudah aktif, kalau belum dicatat mulai dari kemarin.
+        var cursor = if (statusHariIni in STATUS_AKTIF) hariIni else hariIni.minusDays(1)
+        var streak = 0
+        while (true) {
+            val status = statusPerTanggal[cursor.toString()] ?: break
+            if (status !in STATUS_AKTIF) break
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
     }
 
     /** Rekor rentetan terpanjang sepanjang riwayat. */
     fun rekorTerpanjang(logs: List<IbadahLogEntity>): Int {
-        TODO("Orang 2: iterasi kronologis, simpan streak maksimum")
+        val terurut = logs
+            .mapNotNull { log -> parse(log.tanggal)?.let { it to log.status } }
+            .sortedBy { it.first }
+            .distinctBy { it.first } // satu log per hari (index unik typeId+tanggal)
+
+        var rekor = 0
+        var berjalan = 0
+        var hariSebelumnya: LocalDate? = null
+        for ((tanggal, status) in terurut) {
+            val berurutan = hariSebelumnya != null && tanggal == hariSebelumnya.plusDays(1)
+            berjalan = if (status in STATUS_AKTIF && (berurutan || hariSebelumnya == null)) {
+                berjalan + 1
+            } else if (status in STATUS_AKTIF) {
+                1 // putus lalu mulai lagi
+            } else {
+                0
+            }
+            if (berjalan > rekor) rekor = berjalan
+            hariSebelumnya = tanggal
+        }
+        return rekor
     }
 
     /** Status hari ini untuk satu jenis ibadah: TEPAT_WAKTU / TERLAMBAT / JEDA / FREEZE / BELUM. */
     fun statusHariIni(logs: List<IbadahLogEntity>, tanggalHariIni: String): String {
-        TODO("Orang 2: baca log hari ini; kosong -> BELUM")
+        val status = logs.firstOrNull { it.tanggal == tanggalHariIni }?.status
+        return if (status.isNullOrBlank()) "BELUM" else status
     }
 
     /**
@@ -36,11 +84,14 @@ object StreakCalculator {
      * Mengembalikan daftar tanggal "yyyy-MM-dd" yang masih boleh dikoreksi.
      */
     fun jendelaKoreksi(tanggalHariIni: String): List<String> {
-        TODO("Orang 2: tanggalHariIni - 1, - 2, - 3 hari")
+        val hariIni = parse(tanggalHariIni) ?: return emptyList()
+        return (1..3).map { hariIni.minusDays(it.toLong()).toString() }
     }
 
     /** Persentase pemenuhan untuk chip '92% Terpenuhi' di JejakScreen (L763) — jangan lagi literal. */
     fun persentasePemenuhan(logs: List<IbadahLogEntity>, hariDalamBulan: Int): Int {
-        TODO("Orang 2: jumlah TEPAT_WAKTU/TERLAMBAT dibagi hari berjalan, dibulatkan")
+        if (hariDalamBulan <= 0) return 0
+        val terpenuhi = logs.count { it.status in STATUS_AKTIF }
+        return ((terpenuhi * 100) / hariDalamBulan).coerceIn(0, 100)
     }
 }
