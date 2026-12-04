@@ -1,0 +1,32 @@
+{
+  "_petunjuk": {
+    "pemilik": "Orang 3 — feat/kiblat-dzikir-kalender",
+    "keterangan": "Struktur bacaan dzikir. Isi setiap array dengan bacaan lengkap (teks Arab, latin, terjemahan Indonesia, target jumlah, dan rujukan hadis). Field di setiap objek wajib: id (unik, huruf kecil), kategori, judul, arab, latin, terjemahan, target (angka), rujukan (string). Setelah berkas ini lengkap, seeder akan memuatnya ke Room lewat DzikirSeeder.kt dan DzikirScreen.kt tidak lagi memakai 5 bacaan hardcoded (L85-140).",
+    "contoh_objek": {
+      "id": "pagi_istighfar_1",
+      "kategori": "PAGI",
+      "judul": "Istighfar",
+      "arab": "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+      "latin": "Astaghfirullaha wa atubu ilaih",
+      "terjemahan": "Aku memohon ampun kepada Allah dan bertobat kepada-Nya",
+      "target": 33,
+      "rujukan": "HR. Bukhari no. 6306"
+    }
+  },
+  "pagi": [],
+  "petang": [],
+  "setelah_salat": [],
+  "doa_harian": [],
+  "tasbih": [
+    {
+      "id": "tasbih_istighfar",
+      "kategori": "TASBIH",
+      "judul": "Istighfar",
+      "arab": "أَسْتَغْفِرُ اللَّهَ",
+      "latin": "Astaghfirullah",
+      "terjemahan": "Aku memohon ampun kepada Allah",
+      "target": 33,
+      "rujukan": "HR. Muslim no. 2702"
+    }
+  ]
+}
