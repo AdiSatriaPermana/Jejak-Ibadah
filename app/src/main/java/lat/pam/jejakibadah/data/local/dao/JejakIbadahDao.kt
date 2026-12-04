@@ -48,5 +48,24 @@ interface JejakIbadahDao {
     @Query("DELETE FROM ibadah_log")
     suspend fun clearAllLogs()
 
-
+    // =====================================================================
+    // KERANGKA — Orang 2 (feat/backend-streak-persistensi)
+    // Tambahkan query berikut (belum diimplementasikan):
+    //
+    // 6. STREAK FREEZE (tabel streak_freeze)
+    //    - getFreeze(typeId, tahun, bulan): Flow<StreakFreezeEntity?>  -> cek kuota 2/bulan
+    //    - upsertStreakFreeze(entity)                                   -> naikkan kuotaTerpakai
+    //
+    // 7. TASBIH (tabel tasbih_history)
+    //    - getTasbih(dzikirKey): Flow<TasbihHistoryEntity?>
+    //    - upsertTasbih(entity)                                         -> simpan counter terakhir
+    //    (dipakai Orang 3 pada DzikirScreen — jangan hapus fitur bookmark dzikir yang sudah ada)
+    //
+    // 8. LOG PER JENIS + TANGGAL (mempercepat StreakCalculator)
+    //    - getLogByTypeAndTanggal(typeId, tanggal): IbadahLogEntity?
+    //    - getLogsByType(typeId): List<IbadahLogEntity> (urut tanggal ASC)
+    //
+    // 9. HAPUS DATA PENUH (tombol 'Hapus Semua Data' SettingsScreen L1080)
+    //    - clearAllFreezes(), clearAllTasbih(), clearDzikirFavorit()  (opsional sesuai kebutuhan)
+    // =====================================================================
 }

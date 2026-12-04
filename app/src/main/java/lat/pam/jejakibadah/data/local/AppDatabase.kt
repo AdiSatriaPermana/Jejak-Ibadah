@@ -13,15 +13,24 @@ import lat.pam.jejakibadah.data.local.entity.DzikirEntity
 import lat.pam.jejakibadah.data.local.entity.IbadahLogEntity
 import lat.pam.jejakibadah.data.local.entity.IbadahTypeEntity
 import lat.pam.jejakibadah.data.local.entity.PrayerSettingEntity
+import lat.pam.jejakibadah.data.local.entity.StreakFreezeEntity
+import lat.pam.jejakibadah.data.local.entity.TasbihHistoryEntity
 
+// KERANGKA (Orang 2 — feat/backend-streak-persistensi):
+//  - 2 entity baru sudah didaftarkan di bawah.
+//  - TODO: aktifkan exportSchema = true + sediakan argumen katalog schema di gradle.
+//  - TODO: ganti fallbackToDestructiveMigration() dengan Migration(1, 2) agar data pengguna tidak hilang.
+//  - TODO: pastikan getDatabase() DIPANGGIL dari Application/Repository — saat ini tidak ada pemanggil!
 @Database(
     entities = [
         IbadahTypeEntity::class,
         IbadahLogEntity::class,
         PrayerSettingEntity::class,
         DzikirEntity::class,
+        StreakFreezeEntity::class,
+        TasbihHistoryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
