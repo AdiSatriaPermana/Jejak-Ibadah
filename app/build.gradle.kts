@@ -59,6 +59,14 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     kapt("androidx.room:room-compiler:$roomVersion")
 
+    // KERANGKA Orang 1 (feat/backend-jadwal-salat-azan):
+    //  - adhan2        : perhitungan waktu salat metode Kemenag RI
+    //  - play-services : FusedLocationProvider (GPS untuk jadwal per kota & kiblat Orang 3)
+    //  - work-runtime  : penjadwalan ulang pengingat azan (WorkManager)
+    implementation("com.batoulapps.adhan:adhan2:0.0.6")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
