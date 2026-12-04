@@ -59,6 +59,9 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     kapt("androidx.room:room-compiler:$roomVersion")
 
+    // KERANGKA Orang 4 (feat/autentikasi-keamanan-nav): Navigation Compose
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
