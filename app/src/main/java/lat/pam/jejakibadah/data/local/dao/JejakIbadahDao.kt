@@ -14,6 +14,9 @@ interface JejakIbadahDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIbadahTypes(types: List<IbadahTypeEntity>)
 
+    @Query("SELECT * FROM ibadah_type ORDER BY urutan ASC")
+    suspend fun getAllIbadahTypes(): List<IbadahTypeEntity>
+
     // --- 2. LOG HARIAN, STREAK & HEATMAP ---
     @Query("SELECT * FROM ibadah_log WHERE tanggal = :tanggal")
     fun getLogsByDate(tanggal: String): Flow<List<IbadahLogEntity>>
@@ -74,6 +77,9 @@ interface JejakIbadahDao {
 
     @Query("SELECT * FROM ibadah_log WHERE typeId = :typeId ORDER BY tanggal ASC")
     suspend fun getLogsByType(typeId: Int): List<IbadahLogEntity>
+
+    @Query("SELECT * FROM ibadah_log ORDER BY tanggal ASC")
+    suspend fun getAllLogs(): List<IbadahLogEntity>
 
     // --- 10. HAPUS DATA PENUH (tombol 'Hapus Semua Data' SettingsScreen) ---
     @Query("DELETE FROM streak_freeze")
