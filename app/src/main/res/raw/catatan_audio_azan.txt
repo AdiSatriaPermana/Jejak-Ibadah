@@ -1,0 +1,16 @@
+KERANGKA AUDIO AZAN — untuk Orang 1 (feat/backend-jadwal-salat-azan)
+================================================================
+
+Letakkan dua berkas audio berikut di folder ini (app/src/main/res/raw/):
+
+  1. azan_subuh.mp3   -> diputar untuk Salat Subuh
+  2. azan_umum.mp3    -> diputar untuk Salat Zuhur, Asar, Magrib, dan Isya
+
+Catatan teknis:
+  - Nama berkas wajib huruf kecil/angka/garis bawah (a-z, 0-9, _).
+  - Format .mp3 atau .ogg (disarankan .mp3 mono 64-128 kbps agar ukuran kecil).
+  - File audio harus berlisensi bebas (contoh: adzan dari situs sunnah.com / rekaman sendiri).
+  - Setelah file ada, kode dapat memakai R.raw.azan_subuh dan R.raw.azan_umum.
+
+Pemilik tugas ini adalah Orang 1. Berkas ini hanya penanda kerangka dan boleh dihapus
+setelah kedua file audio asli dimasukkan.
