@@ -32,9 +32,10 @@ object StreakCalculator {
         val hariIni = parse(tanggalHariIni) ?: return 0
         val statusPerTanggal = logs.associateBy({ it.tanggal }, { it.status })
 
-        // Hari ini sudah JEDA/BELUM -> rentetan putus hari ini.
+        // Hari ini JEDA (atau status tak dikenal) -> rentetan putus hari ini.
+        // BELUM = "belum dicatat" -> sama dengan tidak ada log: kemarin masih dihitung.
         val statusHariIni = statusPerTanggal[tanggalHariIni]
-        if (statusHariIni != null && statusHariIni !in STATUS_AKTIF) return 0
+        if (statusHariIni != null && statusHariIni !in STATUS_AKTIF && statusHariIni != "BELUM") return 0
 
         // Mulai dari hari ini bila sudah aktif, kalau belum dicatat mulai dari kemarin.
         var cursor = if (statusHariIni in STATUS_AKTIF) hariIni else hariIni.minusDays(1)

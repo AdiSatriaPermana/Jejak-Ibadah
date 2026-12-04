@@ -34,6 +34,9 @@ class IbadahRepository(
 
     fun logsByBulan(yearMonth: String): Flow<List<IbadahLogEntity>> = dao.getLogsByMonth(yearMonth)
 
+    /** Seluruh log (reaktif) — untuk chip streak di HomeScreen yang melintasi batas bulan. */
+    val allLogs: Flow<List<IbadahLogEntity>> = dao.getAllLogsFlow()
+
     /** Kuota freeze satu jenis ibadah pada bulan tertentu (untuk chip "Streak Freeze 2/2"). */
     fun freeze(typeId: Int, tahun: Int, bulan: Int) = dao.getFreeze(typeId, tahun, bulan)
 

@@ -81,6 +81,10 @@ interface JejakIbadahDao {
     @Query("SELECT * FROM ibadah_log ORDER BY tanggal ASC")
     suspend fun getAllLogs(): List<IbadahLogEntity>
 
+    // Aliran reaktif seluruh log — dipakai HomeScreen untuk chip streak (Fase 6).
+    @Query("SELECT * FROM ibadah_log ORDER BY tanggal ASC")
+    fun getAllLogsFlow(): Flow<List<IbadahLogEntity>>
+
     // --- 10. HAPUS DATA PENUH (tombol 'Hapus Semua Data' SettingsScreen) ---
     @Query("DELETE FROM streak_freeze")
     suspend fun clearAllFreezes()

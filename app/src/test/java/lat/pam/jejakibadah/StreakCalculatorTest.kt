@@ -88,6 +88,18 @@ class StreakCalculatorTest {
         assertEquals(0, StreakCalculator.streakAktif(emptyList(), "2026-12-04"))
     }
 
+    @Test
+    fun `streak aktif bertahan saat hari ini berstatus BELUM eksplisit`() {
+        // Baris BELUM = "belum dicatat" (mis. pengguna menyimpan progres tilawah tanpa menyelesaikan),
+        // bukan JEDA — rentetan kemarin tetap dihitung.
+        val logs = listOf(
+            log("2026-12-04", "BELUM"),
+            log("2026-12-03", "TEPAT_WAKTU"),
+            log("2026-12-02", "TERLAMBAT"),
+        )
+        assertEquals(2, StreakCalculator.streakAktif(logs, "2026-12-04"))
+    }
+
     // --- rekorTerpanjang ---
 
     @Test
