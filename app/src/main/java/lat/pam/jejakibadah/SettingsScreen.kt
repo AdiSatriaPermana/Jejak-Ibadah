@@ -1,5 +1,6 @@
 package lat.pam.jejakibadah
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,11 +35,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.util.CsvExporter
 import lat.pam.jejakibadah.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +63,24 @@ fun SettingsScreen(
         else -> isSystemInDarkTheme()
     }
 
-    val isSignedIn = !userEmail.isNullOrBlank()
+    // --- Data NYATA dari Room (Fase 8 — Orang 2) ---
+    val context = LocalContext.current
+    val repository = remember {
+        (context.applicationContext as JejakIbadahApplication).ibadahRepository
+    }
+    val preferences = remember {
+        (context.applicationContext as JejakIbadahApplication).preferences
+    }
+    val scope = rememberCoroutineScope()
+
+    // --- Kartu akun membaca sesi dari DataStore (Fase 9 — Orang 2) ---
+    // `userEmail` dari MainActivity hanya menangani sesi in-memory
+    // ("Ingat saya" matang); bila kosong, jatuh ke DataStore.
+    val userEmailSesi by preferences.userEmail.collectAsState(initial = "")
+    val isLoggedInSesi by preferences.isLoggedIn.collectAsState(initial = false)
+    val emailAkun = userEmail?.takeIf { it.isNotBlank() }
+        ?: userEmailSesi.takeIf { it.isNotBlank() }
+    val isSignedIn = emailAkun != null || isLoggedInSesi
 
     // State Interaktif Pengaturan
     var selectedCity by remember { mutableStateOf("Bandung, Jawa Barat") }
@@ -211,7 +234,7 @@ fun SettingsScreen(
                                 )
                                 Column {
                                     Text(
-                                        text = if (isSignedIn) userEmail!! else "Mode Offline Lokal",
+                                        text = if (isSignedIn) (emailAkun ?: userEmailSesi) else "Mode Offline Lokal",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -719,7 +742,47 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    statusToastMessage = "Riwayat ibadah siap diekspor ke format CSV lokal."
+                                    // Fase 8: tulis CSV nyata lalu bagikan via FileProvider.
+                                    scope.launch {
+                                        val logs = repository.allLogs.first()
+                                        if (logs.isEmpty()) {
+                                            statusToastMessage =
+                                                "Belum ada riwayat ibadah untuk diekspor."
+                                            return@launch
+                                        }
+                                        runCatching {
+                                            val namaPerId = repository.jenisIbadahAktif.first()
+                                                .associate { it.id to it.nama }
+                                            val berkas =
+                                                CsvExporter.eksporRiwayatCsv(context, logs, namaPerId)
+                                            val uri = FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                berkas
+                                            )
+                                            val bagikan = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/csv"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(
+                                                    Intent.EXTRA_SUBJECT,
+                                                    "Riwayat Ibadah — Jejak Ibadah"
+                                                )
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(
+                                                Intent.createChooser(
+                                                    bagikan,
+                                                    "Bagikan riwayat ibadah"
+                                                )
+                                            )
+                                        }.onSuccess {
+                                            statusToastMessage =
+                                                "CSV diekspor — pilih aplikasi untuk membagikannya."
+                                        }.onFailure {
+                                            statusToastMessage =
+                                                "Gagal mengekspor CSV: ${it.message}"
+                                        }
+                                    }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1079,7 +1142,11 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             showResetSheet = false
-                            statusToastMessage = "Semua data ibadah lokal berhasil direset."
+                            // Fase 8: hapus nyata dari Room (bukan toast palsu).
+                            scope.launch {
+                                repository.hapusSemuaData()
+                                statusToastMessage = "Semua data ibadah lokal berhasil direset."
+                            }
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(

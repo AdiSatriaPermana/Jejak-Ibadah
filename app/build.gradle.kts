@@ -40,6 +40,12 @@ android {
     }
 }
 
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -52,6 +58,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
+    // Jetpack DataStore — preferensi & sesi (kerangka: UserPreferencesRepository, Orang 2)
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
 
     // Room Database (menggunakan kapt yang sudah aktif di proyek)
     val roomVersion = "2.7.1"
