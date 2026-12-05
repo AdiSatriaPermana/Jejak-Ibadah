@@ -1,58 +1,60 @@
-# TASKS — `feat/backend-streak-persistensi`
+# TASKS — `feat/backend-jadwal-salat-azan`
 
-**Pemilik:** Orang 2 · **Urutan PR ke `main`:** #1 (pertama — semua orang menunggu hasil Anda)
-**Modul PDF:** 2 (Pelacakan Ibadah & Streak) + 6 (Preferensi, Ekspor CSV, Reset Data)
+**Pemilik:** Orang 1 · **Urutan PR ke `main`:** #2 (setelah Orang 2)
+**Modul PDF:** 3 (Jadwal Salat Kemenag RI & Pengingat Azan)
 
 ---
 
 ## Tujuan
-Mengubah data ibadah yang saat ini **palsu/in-memory** menjadi nyata: tersimpan di Room,
-dihitung dari log, bertahan setelah aplikasi ditutup, dan tersinkron ke Turso bila pengguna login.
+Mengganti jadwal salat **hardcoded** dengan hitungan nyata (adhan2), menambahkan GPS/kota,
+countdown yang benar, dan alarm azan tepat waktu + audio.
 
 ## File yang SUDAH disediakan kerangka (tinggal mengisi `TODO`)
 | File | Isi kerangka |
 |---|---|
-| `data/local/entity/StreakFreezeEntity.kt` | Entity kuota freeze 2/bulan |
-| `data/local/entity/TasbihHistoryEntity.kt` | Entity counter tasbih |
-| `data/preferences/UserPreferencesRepository.kt` | DataStore: sesi, tema, tab, koreksi Hijriah (+ kunci baru) |
-| `data/repository/IbadahRepository.kt` | Pintu data Room→UI + metode `TODO` |
-| `domain/StreakCalculator.kt` | streak, rekor, status hari ini, jendela koreksi, persentase |
-| `util/CsvExporter.kt` | Ekspor CSV nyata |
-| `AppDatabase.kt` | 2 entity baru sudah terdaftar (version = 2) |
+| `domain/PrayerTimeCalculator.kt` | `hitungJadwal`, `salatBerikutnya`, `namaKotaAktif` |
+| `service/location/LocationTracker.kt` | FusedLocationProvider → StateFlow koordinat |
+| `service/alarm/AzanAlarmScheduler.kt` | jadwalkan/batalkan alarm exact |
+| `service/alarm/AzanReceiver.kt` | notifikasi + audio azan (sudah terdaftar di manifest) |
+| `res/raw/catatan_audio_azan.txt` | penanda: letakkan `azan_subuh` & `azan_umum` di sini |
+| `AndroidManifest.xml` | izin lokasi/exact-alarm/notifikasi/boot sudah ditambahkan |
+| `app/build.gradle.kts` | dependensi `adhan2:0.0.6`, `play-services-location:21.4.0`, `work-runtime-ktx:2.12.0` |
 
 ## Daftar Tugas (berurutan)
 
-1. **Aktifkan Room** — `AppDatabase.getDatabase()` **belum pernah dipanggil** di aplikasi mana pun.
-   Buat penyedia singleton (Application class atau di IbadahRepository), aktifkan `exportSchema`,
-   dan siapkan `Migration(1, 2)` (jangan `fallbackToDestructiveMigration` — data user bisa hilang).
-2. **Lengkapi DAO** — tambahkan query pada blok komentar di `JejakIbadahDao.kt` (freeze, tasbih, log per jenis+ tanggal, hapus penuh).
-3. **`UserPreferencesRepository`** — tambahkan kunci kota/koordinat, metode salat, ihtiyati, mode azan
-   (dipakai Orang 1) dan lengkapi setter/getter yang masih `TODO`.
-4. **`IbadahRepository`** — implementasikan `catatIbadah`, `catatIbadahDenganKoreksi`, `pakaiStreakFreeze`, `backupKeTurso`.
-5. **`StreakCalculator`** — implementasikan semua fungsi (aturan status ada di KDoc file).
-6. **HomeScreen.kt** — ganti seed in-memory (L104–114) dan seluruh mutasi checklist
-   (L281–291, L401–410, L439–448, L466–475, L534–558) ke repository. **Jangan sentuh bagian jadwal salat (L84–138, L845, L868) — milik Orang 1.**
-7. **JejakScreen.kt** — ganti `currentStreak`/`longestStreak`/`freezeQuota` (L65–67),
-   heatmap sintetis (L72–82), persentase literal (L763), sheet freeze/jeda/koreksi (L511–698), navigasi bulan (L738–747).
-8. **SettingsScreen.kt** — hanya **3 bagian ini**: Tema (persist ke DataStore), Ekspor CSV (L721–723 → `CsvExporter` + share intent + `<provider>` FileProvider),
-   Hapus Semua Data (L1080–1083 → `clearAllLogs()` + konfirmasi). **Bagian lain milik Orang 1 & 4.**
-9. **Sesi** — pindahkan sesi dari SharedPreferences (`AuthViewModel.kt` L23) ke `UserPreferencesRepository`,
-   lalu baca `isLoggedIn` di `MainActivity.kt` (L49–53) dan kartu akun `SettingsScreen.kt`.
+1. **Isi `PrayerTimeCalculator`** — metode Kemenag (fajr 20°, isha 18°) + koreksi ihtiyati dari preferensi.
+   Cek API pustaka adhan2 yang terpasang (versi 0.0.6) sebelum menulis kode.
+2. **`LocationTracker`** — runtime permission location dari UI, simpan koordinat ke
+   `UserPreferencesRepository` (kunci baru — koordinasi dengan Orang 2).
+3. **HomeScreen.kt — bagian ATAS saja:**
+   - jadwal hardcoded L122–128 → hasil `hitungJadwal`
+   - Imsak L845, Duha L868 → hasil hitungan
+   - kota "Bandung, ID" L179 & label "Kemenag RI" L745 → dari preferensi
+   - tanggal Hijriah L86 → serahkan ke `HijriCalendarHelper` milik Orang 3
+   - countdown L90–96 → `salatBerikutnya` (saat ini membeku di 0)
+   - **Jangan sentuh checklist ibadah (L104–114, L281–558) — milik Orang 2.**
+4. **`AzanAlarmScheduler` + `AzanReceiver`** — notifikasi kanal + audio `R.raw.azan_subuh`/`azan_umum`,
+   reschedule setelah azan, reschedule saat reboot (`RECEIVE_BOOT_COMPLETED` sudah di manifest).
+5. **Masukkan 2 file audio** ke `res/raw/` (lihat `catatan_audio_azan.txt`).
+6. **SettingsScreen.kt — hanya baris:** Kota & Koordinat GPS (L325–328), Metode Perhitungan (L342–347),
+   Koreksi Ihtiyati (baris terkait), Suara & Mode Azan (L431–437), Pengingat Puasa Sunnah.
+   Simpan ke `UserPreferencesRepository` + `PrayerSettingEntity` (DAO sudah ada `upsertPrayerSetting`).
+7. **Runtime permission** location & notifikasi dari MainActivity/SettingsScreen.
 
 ## BUKAN tugas Anda (jangan disentuh)
-- Jadwal salat, adhan2, GPS/kota, azan → **Orang 1** (`feat/backend-jadwal-salat-azan`)
-- Kiblat, kompas, kalender Hijriah, dzikir, tasbih-UI → **Orang 3** (`feat/kiblat-dzikir-kalender`)
-- Token Turso/BuildConfig, hash password, Navigation Compose, pecahan SettingsScreen → **Orang 4** (`feat/autentikasi-keamanan-nav`)
+- Checklist/streak/heatmap/CSV/tema/sesi → **Orang 2**
+- Kiblat, dzikir, kalender Hijriah → **Orang 3**
+- Token Turso, Navigation Compose, pemecahan SettingsScreen → **Orang 4**
 
 ## Kriteria Selesai (DoD)
-- [x] Checklist harian tersimpan di Room dan **selamat setelah aplikasi ditutup**.
-- [x] Streak, rekor, heatmap, freeze 2/2, dan koreksi H-1..H-3 dihitung dari log (bukan angka `remember`).
-- [x] Persentase "92% Terpenuhi" dihitung, bukan literal.
-- [x] Ekspor CSV menghasilkan berkas nyata yang bisa dibagikan.
-- [x] Hapus semua data benar-benar menghapus (bukan toast).
-- [x] Tema, sesi login, dan tab bertahan setelah aplikasi dibuka ulang.
-- [x] `gradlew build` lolos tanpa error.
+- [ ] Jadwal salat, Imsak, Duha dihitung sesuai koordinat & metode (bukan literal).
+- [ ] Countdown menuju salat berikutnya berjalan dan berpindah dengan benar.
+- [ ] Kota/GPS bisa dipilih, tersimpan, dan dipakai ulang.
+- [ ] Alarm azan berbunyi/notifikasi muncul tepat waktu (uji di perangkat), audio sesuai pilihan.
+- [ ] Alarm dijadwalkan ulang setelah reboot.
+- [ ] `gradlew build` lolos tanpa error.
 
 ## Catatan integrasi
-- Kerjakan **sebelum** Orang 1/3/4 menggabungkan PR — mereka memakai `UserPreferencesRepository` dan `IbadahRepository` Anda.
-- Setelah selesai, buka PR ke `main` dan minta review; anggota lain menyesuaikan dari branch Anda.
+- Butuh `UserPreferencesRepository` (Orang 2) untuk menyimpan kota/metode — bila PR Orang 2 belum masuk,
+  kerjakan dengan asumsi kunci yang tertulis di KDoc `UserPreferencesRepository.kt` dan sesuaikan setelah merge.
+- `LocationTracker` juga dipakai Orang 3 untuk kiblat — jangan mengubah namanya.
