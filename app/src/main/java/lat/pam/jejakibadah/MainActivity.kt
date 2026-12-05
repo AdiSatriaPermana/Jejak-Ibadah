@@ -24,11 +24,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.ui.theme.JejakIbadahTheme
 
 class MainActivity : ComponentActivity() {
@@ -39,8 +42,24 @@ class MainActivity : ComponentActivity() {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.uiState.collectAsState()
 
-            // 0 = Terang, 1 = Gelap, 2 = Sistem
-            var themeMode by rememberSaveable { mutableIntStateOf(2) }
+            // 0 = Terang, 1 = Gelap, 2 = Sistem — kini disimpan di DataStore
+            // (Fase 8 — Orang 2): pilihan tema bertahan setelah aplikasi dibuka ulang.
+            val preferences = remember { (applicationContext as JejakIbadahApplication).preferences }
+            val scope = rememberCoroutineScope()
+            val themeModeTersimpan by preferences.themeMode.collectAsState(initial = "SYSTEM")
+            val themeMode = when (themeModeTersimpan) {
+                "LIGHT" -> 0
+                "DARK" -> 1
+                else -> 2
+            }
+            val simpanTema: (Int) -> Unit = { index ->
+                val mode = when (index) {
+                    0 -> "LIGHT"
+                    1 -> "DARK"
+                    else -> "SYSTEM"
+                }
+                scope.launch { preferences.setThemeMode(mode) }
+            }
             var currentTab by rememberSaveable { mutableIntStateOf(0) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             var isOnboardingCompleted by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +134,7 @@ class MainActivity : ComponentActivity() {
                                     authViewModel = authViewModel,
                                     isDarkTheme = useDarkTheme,
                                     onToggleTheme = {
-                                        themeMode = if (useDarkTheme) 0 else 1
+                                        simpanTema(if (useDarkTheme) 0 else 1)
                                     },
                                     onLoginSuccess = {
                                         isOnboardingCompleted = true
@@ -133,7 +152,7 @@ class MainActivity : ComponentActivity() {
                                 SettingsScreen(
                                     selectedThemeMode = themeMode,
                                     userEmail = authState.currentUser?.email,
-                                    onThemeModeChange = { themeMode = it },
+                                    onThemeModeChange = simpanTema,
                                     onOpenLogin = {
                                         showSettings = false
                                         isOnboardingCompleted = false

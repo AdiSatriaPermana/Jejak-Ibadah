@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jalur yang boleh dibagikan FileProvider — berkas CSV ekspor (Orang 2, Fase 8). -->
+<paths>
+    <cache-path
+        name="ekspor_csv"
+        path="ekspor/" />
+</paths>
