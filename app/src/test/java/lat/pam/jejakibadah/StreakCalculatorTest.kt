@@ -15,6 +15,7 @@ import org.junit.Test
  *  - Rekor = rentetan aktif terpanjang sepanjang riwayat
  *  - Jendela koreksi = H-1, H-2, H-3
  *  - Persentase pemenuhan dibulatkan dan dibatasi 0..100
+ *  - gabungPerHari memilih status terbaik per hari (filter multi-jenis)
  */
 class StreakCalculatorTest {
 
@@ -148,6 +149,40 @@ class StreakCalculatorTest {
     fun `status hari ini BELUM saat tidak ada log`() {
         val logs = listOf(log("2026-12-03", "TEPAT_WAKTU"))
         assertEquals("BELUM", StreakCalculator.statusHariIni(logs, "2026-12-04"))
+    }
+
+    // --- gabungPerHari ---
+
+    @Test
+    fun `gabung per hari memilih status terbaik di antara banyak jenis ibadah`() {
+        val logs = listOf(
+            log("2026-12-04", "JEDA", typeId = 1),
+            log("2026-12-04", "TEPAT_WAKTU", typeId = 2),
+            log("2026-12-03", "TERLAMBAT", typeId = 1),
+            log("2026-12-03", "JEDA", typeId = 2),
+            log("2026-12-02", "BELUM", typeId = 1),
+        )
+        val hasil = StreakCalculator.gabungPerHari(logs)
+        assertEquals(3, hasil.size)
+        assertEquals("TEPAT_WAKTU", hasil.first { it.tanggal == "2026-12-04" }.status)
+        assertEquals("TERLAMBAT", hasil.first { it.tanggal == "2026-12-03" }.status)
+        assertEquals("BELUM", hasil.first { it.tanggal == "2026-12-02" }.status)
+    }
+
+    @Test
+    fun `gabung per hari mencegah persentase dan rekor dobel hitung lintas jenis`() {
+        // Dua jenis ibadah aktif pada hari yang sama = satu hari, bukan dua.
+        val logs = listOf(
+            log("2026-12-04", "TEPAT_WAKTU", typeId = 1),
+            log("2026-12-04", "TERLAMBAT", typeId = 2),
+            log("2026-12-03", "TEPAT_WAKTU", typeId = 1),
+        )
+        val gabung = StreakCalculator.gabungPerHari(logs)
+        assertEquals(2, gabung.size)
+        assertEquals(2, StreakCalculator.streakAktif(gabung, "2026-12-04"))
+        // Tanpa penggabungan: 3 log aktif / 3 hari = 100%; sesudahnya 2 / 3 = 66%.
+        assertEquals(66, StreakCalculator.persentasePemenuhan(gabung, 3))
+        assertEquals(2, StreakCalculator.rekorTerpanjang(gabung))
     }
 
     // --- jendelaKoreksi ---

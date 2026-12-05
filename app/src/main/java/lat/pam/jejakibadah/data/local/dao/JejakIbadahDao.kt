@@ -60,6 +60,10 @@ interface JejakIbadahDao {
     @Query("SELECT * FROM streak_freeze WHERE typeId = :typeId AND tahun = :tahun AND bulan = :bulan LIMIT 1")
     fun getFreeze(typeId: Int, tahun: Int, bulan: Int): Flow<StreakFreezeEntity?>
 
+    // Seluruh kuota freeze satu bulan — chip "Freeze (x/2)" di JejakScreen (Fase 7).
+    @Query("SELECT * FROM streak_freeze WHERE tahun = :tahun AND bulan = :bulan")
+    fun getFreezesByMonth(tahun: Int, bulan: Int): Flow<List<StreakFreezeEntity>>
+
     @Upsert
     suspend fun upsertStreakFreeze(freeze: StreakFreezeEntity)
 

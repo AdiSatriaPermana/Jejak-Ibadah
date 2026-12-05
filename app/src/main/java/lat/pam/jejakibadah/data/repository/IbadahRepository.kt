@@ -40,6 +40,10 @@ class IbadahRepository(
     /** Kuota freeze satu jenis ibadah pada bulan tertentu (untuk chip "Streak Freeze 2/2"). */
     fun freeze(typeId: Int, tahun: Int, bulan: Int) = dao.getFreeze(typeId, tahun, bulan)
 
+    /** Seluruh kuota freeze satu bulan — dipakai JejakScreen untuk chip "Freeze (x/2)". */
+    fun freezesBulan(tahun: Int, bulan: Int): Flow<List<StreakFreezeEntity>> =
+        dao.getFreezesByMonth(tahun, bulan)
+
     /** Counter tasbih per dzikir (dipakai Orang 3 pada DzikirScreen). */
     fun tasbih(dzikirKey: String) = dao.getTasbih(dzikirKey)
 
@@ -98,6 +102,22 @@ class IbadahRepository(
                 .copy(status = "FREEZE")
         )
         return true
+    }
+
+    /**
+     * Batalkan freeze hari ini (tombol Freeze ditekan sekali lagi) dan kembalikan kuota.
+     * Tidak melakukan apa pun bila log hari ini bukan status FREEZE.
+     */
+    suspend fun batalkanStreakFreeze(typeId: Int, tahun: Int, bulan: Int) {
+        val hariIni = LocalDate.now().toString()
+        val log = dao.getLogByTypeAndTanggal(typeId, hariIni) ?: return
+        if (log.status != "FREEZE") return
+        dao.upsertIbadahLog(log.copy(status = "BELUM"))
+
+        val freeze = dao.getFreeze(typeId, tahun, bulan).first() ?: return
+        if (freeze.kuotaTerpakai > 0) {
+            dao.upsertStreakFreeze(freeze.copy(kuotaTerpakai = freeze.kuotaTerpakai - 1))
+        }
     }
 
     /**

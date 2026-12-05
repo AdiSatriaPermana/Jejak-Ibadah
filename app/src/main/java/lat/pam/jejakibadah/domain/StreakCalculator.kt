@@ -80,6 +80,23 @@ object StreakCalculator {
         return if (status.isNullOrBlank()) "BELUM" else status
     }
 
+    /** Urutan "kebaikan" status untuk ringkasan satu hari (heatmap JejakScreen). */
+    private val PRIORITAS_STATUS = listOf("TEPAT_WAKTU", "TERLAMBAT", "FREEZE", "JEDA", "BELUM")
+
+    /**
+     * Gabungkan banyak log pada tanggal yang sama menjadi satu log representatif
+     * dengan status terbaik. Dipakai JejakScreen saat filter mencakup banyak jenis
+     * ibadah (mis. "Semua Salat") supaya streak, rekor, dan persentase tidak
+     * menghitung hari yang sama dua kali.
+     */
+    fun gabungPerHari(logs: List<IbadahLogEntity>): List<IbadahLogEntity> =
+        logs.groupBy { it.tanggal }.values.map { perHari ->
+            perHari.minByOrNull { log ->
+                val indeks = PRIORITAS_STATUS.indexOf(log.status)
+                if (indeks < 0) Int.MAX_VALUE else indeks
+            } ?: perHari.first()
+        }
+
     /**
      * Jendela koreksi data: H-1, H-2, H-3 (boleh diedit dari JejakScreen).
      * Mengembalikan daftar tanggal "yyyy-MM-dd" yang masih boleh dikoreksi.
