@@ -1,12 +1,12 @@
 package lat.pam.jejakibadah
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.data.local.TursoClient
 import lat.pam.jejakibadah.data.local.TursoUserDto
@@ -20,24 +20,31 @@ data class AuthUiState(
 )
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefs = application.getSharedPreferences("jejak_ibadah_session", Context.MODE_PRIVATE)
+    // Fase 9 — Orang 2: sesi login pindah dari SharedPreferences
+    // ("jejak_ibadah_session") ke DataStore milik UserPreferencesRepository.
+    private val preferences = (application as JejakIbadahApplication).preferences
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
-        val savedEmail = prefs.getString("logged_in_email", null)
-        val savedName = prefs.getString("logged_in_name", null)
-        if (!savedEmail.isNullOrBlank() && !savedName.isNullOrBlank()) {
-            _uiState.value = _uiState.value.copy(
-                currentUser = TursoUserDto(
-                    id = 0,
-                    fullName = savedName,
-                    email = savedEmail,
-                    deviceInfo = "Android",
-                    createdAt = ""
+        // Pulihkan sesi tersimpan saat aplikasi dibuka (dulu sinkron dari
+        // SharedPreferences; kini async — ditunggu di dalam viewModelScope).
+        viewModelScope.launch {
+            val masuk = preferences.isLoggedIn.first()
+            val savedEmail = preferences.userEmail.first()
+            val savedName = preferences.userName.first()
+            if (masuk && savedEmail.isNotBlank() && savedName.isNotBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    currentUser = TursoUserDto(
+                        id = 0,
+                        fullName = savedName,
+                        email = savedEmail,
+                        deviceInfo = "Android",
+                        createdAt = ""
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -64,10 +71,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             val result = TursoClient.pushUserToTurso(cleanName, cleanEmail, hash)
             result.fold(
                 onSuccess = {
-                    prefs.edit()
-                        .putString("logged_in_email", cleanEmail)
-                        .putString("logged_in_name", cleanName)
-                        .apply()
+                    // Register selalu menyimpan sesi (tanpa opsi "Ingat saya").
+                    preferences.setSession(
+                        id = 0,
+                        email = cleanEmail,
+                        name = cleanName,
+                        remember = true
+                    )
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         currentUser = TursoUserDto(0, cleanName, cleanEmail, "Android", ""),
@@ -102,12 +112,17 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess = { user ->
                     if (user != null) {
                         if (rememberMe) {
-                            prefs.edit()
-                                .putString("logged_in_email", user.email)
-                                .putString("logged_in_name", user.fullName)
-                                .apply()
+                            preferences.setSession(
+                                id = 0,
+                                email = user.email,
+                                name = user.fullName,
+                                remember = true
+                            )
                         } else {
-                            prefs.edit().clear().apply()
+                            // "Ingat saya" matang: sesi TIDAK dipertahankan —
+                            // aplikasi berikutnya terbuka sebagai pengguna lokal
+                            // (kartu akun kembali menampilkan "Mode Offline Lokal").
+                            preferences.clearSession()
                         }
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
@@ -159,7 +174,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
-        prefs.edit().clear().apply()
+        viewModelScope.launch { preferences.clearSession() }
         _uiState.value = AuthUiState()
     }
 

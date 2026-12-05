@@ -22,7 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.ui.theme.JejakIbadahTheme
 
@@ -60,14 +60,49 @@ class MainActivity : ComponentActivity() {
                 }
                 scope.launch { preferences.setThemeMode(mode) }
             }
-            var currentTab by rememberSaveable { mutableIntStateOf(0) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
-            var isOnboardingCompleted by rememberSaveable { mutableStateOf(false) }
 
-            // Jika sesi login tersimpan di SQLite/SharedPreferences, lewati layar Login otomatis
+            // --- Sesi, onboarding & tab dari DataStore (Fase 9 — Orang 2) ---
+            // Dulu sesi disimpan di SharedPreferences (AuthViewModel) dan
+            // currentTab/isOnboardingCompleted di rememberSaveable — keduanya
+            // hilang saat aplikasi ditutup.
+            var sesiAwal by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+            LaunchedEffect(Unit) {
+                val masuk = preferences.isLoggedIn.first()
+                val onboarding = preferences.onboardingDone.first()
+                sesiAwal = onboarding to masuk
+            }
+            val currentTabTersimpan by preferences.currentTab.collectAsState(initial = 0)
+
+            // Override lokal agar respons UI seketika; DataStore tetap sumber bawaan.
+            var onboardingLokal by remember { mutableStateOf<Boolean?>(null) }
+            var currentTabLokal by remember { mutableStateOf<Int?>(null) }
+
+            val isOnboardingCompleted = onboardingLokal
+                ?: sesiAwal?.let { (onboarding, masuk) -> onboarding || masuk }
+                ?: false
+            val currentTab = currentTabLokal ?: currentTabTersimpan
+
+            val setOnboarding: (Boolean) -> Unit = { selesai ->
+                onboardingLokal = selesai
+                scope.launch { preferences.setOnboardingDone(selesai) }
+            }
+            val pindahTab: (Int) -> Unit = { tab ->
+                currentTabLokal = tab
+                scope.launch { preferences.setCurrentTab(tab) }
+            }
+
+            // Tampilkan layar "loading" sampai sesi terbaca — menutup bug gerbang
+            // login yang sempat kedip/tersangkut di L67-70 (dulu L67-70 membaca
+            // SharedPreferences yang sudah tidak dipakai).
+            val menungguSesi = onboardingLokal == null && sesiAwal == null
+
+            // Jika sesi login tersimpan di DataStore, lewati layar Login otomatis.
+            // Catatan: inilah jalur navigasi setelah login/daftar — LoginScreen
+            // tidak pernah memanggil onLoginSuccess (bug lama di L67-70).
             LaunchedEffect(authState.currentUser) {
                 if (authState.currentUser != null) {
-                    isOnboardingCompleted = true
+                    setOnboarding(true)
                 }
             }
 
@@ -100,12 +135,15 @@ class MainActivity : ComponentActivity() {
                 if (showSettings) {
                     showSettings = false
                 } else if (currentTab != 0) {
-                    currentTab = 0
+                    pindahTab(0)
                 }
             }
 
             JejakIbadahTheme(darkTheme = useDarkTheme) {
                 val screenRouteKey = when {
+                    // Kotak kosong sesaat hingga DataStore terbaca (Fase 9) —
+                    // mencegah layar Login kedip di awal aplikasi.
+                    menungguSesi -> "loading"
                     !isOnboardingCompleted -> "onboarding"
                     showSettings -> "settings"
                     else -> "tab_$currentTab"
@@ -129,6 +167,10 @@ class MainActivity : ComponentActivity() {
                         label = "screen_transition"
                     ) { route ->
                         when (route) {
+                            "loading" -> {
+                                // Kotak kosong; warna latar sudah di Box induk.
+                                Box(modifier = Modifier.fillMaxSize())
+                            }
                             "onboarding" -> {
                                 LoginScreen(
                                     authViewModel = authViewModel,
@@ -137,14 +179,14 @@ class MainActivity : ComponentActivity() {
                                         simpanTema(if (useDarkTheme) 0 else 1)
                                     },
                                     onLoginSuccess = {
-                                        isOnboardingCompleted = true
+                                        setOnboarding(true)
                                     },
                                     onContinueOffline = {
                                         authViewModel.continueAsOfflineGuest()
-                                        isOnboardingCompleted = true
+                                        setOnboarding(true)
                                     },
                                     onNavigateBack = {
-                                        isOnboardingCompleted = true
+                                        setOnboarding(true)
                                     }
                                 )
                             }
@@ -155,12 +197,12 @@ class MainActivity : ComponentActivity() {
                                     onThemeModeChange = simpanTema,
                                     onOpenLogin = {
                                         showSettings = false
-                                        isOnboardingCompleted = false
+                                        setOnboarding(false)
                                     },
                                     onLogout = {
                                         authViewModel.logout()
                                         showSettings = false
-                                        isOnboardingCompleted = false
+                                        setOnboarding(false)
                                     },
                                     onNavigateBack = { showSettings = false }
                                 )
@@ -171,25 +213,25 @@ class MainActivity : ComponentActivity() {
                                     when (tabIndex) {
                                         0 -> HomeScreen(
                                             isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { currentTab = it },
+                                            onNavigateTab = { pindahTab(it) },
                                             onOpenSettings = { showSettings = true }
                                         )
                                         1 -> JejakScreen(
                                             isDarkTheme = useDarkTheme,
                                             onOpenSettings = { showSettings = true },
-                                            onNavigateTab = { currentTab = it }
+                                            onNavigateTab = { pindahTab(it) }
                                         )
                                         2 -> DzikirScreen(
                                             isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { currentTab = it }
+                                            onNavigateTab = { pindahTab(it) }
                                         )
                                         3 -> KiblatScreen(
                                             isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { currentTab = it }
+                                            onNavigateTab = { pindahTab(it) }
                                         )
                                         else -> HomeScreen(
                                             isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { currentTab = it },
+                                            onNavigateTab = { pindahTab(it) },
                                             onOpenSettings = { showSettings = true }
                                         )
                                     }

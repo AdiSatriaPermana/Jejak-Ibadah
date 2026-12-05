@@ -63,14 +63,24 @@ fun SettingsScreen(
         else -> isSystemInDarkTheme()
     }
 
-    val isSignedIn = !userEmail.isNullOrBlank()
-
     // --- Data NYATA dari Room (Fase 8 — Orang 2) ---
     val context = LocalContext.current
     val repository = remember {
         (context.applicationContext as JejakIbadahApplication).ibadahRepository
     }
+    val preferences = remember {
+        (context.applicationContext as JejakIbadahApplication).preferences
+    }
     val scope = rememberCoroutineScope()
+
+    // --- Kartu akun membaca sesi dari DataStore (Fase 9 — Orang 2) ---
+    // `userEmail` dari MainActivity hanya menangani sesi in-memory
+    // ("Ingat saya" matang); bila kosong, jatuh ke DataStore.
+    val userEmailSesi by preferences.userEmail.collectAsState(initial = "")
+    val isLoggedInSesi by preferences.isLoggedIn.collectAsState(initial = false)
+    val emailAkun = userEmail?.takeIf { it.isNotBlank() }
+        ?: userEmailSesi.takeIf { it.isNotBlank() }
+    val isSignedIn = emailAkun != null || isLoggedInSesi
 
     // State Interaktif Pengaturan
     var selectedCity by remember { mutableStateOf("Bandung, Jawa Barat") }
@@ -224,7 +234,7 @@ fun SettingsScreen(
                                 )
                                 Column {
                                     Text(
-                                        text = if (isSignedIn) userEmail!! else "Mode Offline Lokal",
+                                        text = if (isSignedIn) (emailAkun ?: userEmailSesi) else "Mode Offline Lokal",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
