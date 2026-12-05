@@ -45,13 +45,13 @@ dihitung dari log, bertahan setelah aplikasi ditutup, dan tersinkron ke Turso bi
 - Token Turso/BuildConfig, hash password, Navigation Compose, pecahan SettingsScreen → **Orang 4** (`feat/autentikasi-keamanan-nav`)
 
 ## Kriteria Selesai (DoD)
-- [ ] Checklist harian tersimpan di Room dan **selamat setelah aplikasi ditutup**.
-- [ ] Streak, rekor, heatmap, freeze 2/2, dan koreksi H-1..H-3 dihitung dari log (bukan angka `remember`).
-- [ ] Persentase "92% Terpenuhi" dihitung, bukan literal.
-- [ ] Ekspor CSV menghasilkan berkas nyata yang bisa dibagikan.
-- [ ] Hapus semua data benar-benar menghapus (bukan toast).
-- [ ] Tema, sesi login, dan tab bertahan setelah aplikasi dibuka ulang.
-- [ ] `gradlew build` lolos tanpa error.
+- [x] Checklist harian tersimpan di Room dan **selamat setelah aplikasi ditutup**.
+- [x] Streak, rekor, heatmap, freeze 2/2, dan koreksi H-1..H-3 dihitung dari log (bukan angka `remember`).
+- [x] Persentase "92% Terpenuhi" dihitung, bukan literal.
+- [x] Ekspor CSV menghasilkan berkas nyata yang bisa dibagikan.
+- [x] Hapus semua data benar-benar menghapus (bukan toast).
+- [x] Tema, sesi login, dan tab bertahan setelah aplikasi dibuka ulang.
+- [x] `gradlew build` lolos tanpa error.
 
 ## Catatan integrasi
 - Kerjakan **sebelum** Orang 1/3/4 menggabungkan PR — mereka memakai `UserPreferencesRepository` dan `IbadahRepository` Anda.

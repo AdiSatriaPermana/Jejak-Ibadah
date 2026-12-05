@@ -129,6 +129,6 @@ class UserPreferencesRepository(private val context: Context) {
         context.userDataStore.edit { it[Keys.PENGINGAT_PUASA] = enabled }
     }
 
-    // Sambungkan ke SettingsScreen.kt (Tema, CSV, Hapus Data) dan AuthViewModel.kt
-    // pada Fase 8–9.
+    // Fase 8–9 (Orang 2) SELESAI: tema → SettingsScreen/MainActivity,
+    // sesi → AuthViewModel & kartu akun SettingsScreen, tab & onboarding → MainActivity.
 }
