@@ -1,0 +1,82 @@
+{
+  "pagi": [
+    {
+      "id": "pagi_1",
+      "kategori": "PAGI",
+      "judul": "Tasbih Pagi",
+      "arab": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+      "latin": "Subhanallahi wa bihamdihi",
+      "terjemahan": "Maha Suci Allah dan segala puji bagi-Nya",
+      "target": 100,
+      "rujukan": "HR. Muslim no. 2692"
+    }
+  ],
+  "petang": [
+    {
+      "id": "petang_1",
+      "kategori": "PETANG",
+      "judul": "Istighfar Petang",
+      "arab": "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+      "latin": "Astaghfirullaha wa atubu ilaih",
+      "terjemahan": "Aku memohon ampun kepada Allah dan bertobat kepada-Nya",
+      "target": 33,
+      "rujukan": "HR. Bukhari no. 6306"
+    }
+  ],
+  "setelah_salat": [
+    {
+      "id": "salat_1",
+      "kategori": "SETELAH_SALAT",
+      "judul": "Tasbih Setelah Salat",
+      "arab": "سُبْحَانَ اللَّهِ",
+      "latin": "Subhanallah",
+      "terjemahan": "Maha Suci Allah",
+      "target": 33,
+      "rujukan": "HR. Muslim no. 597"
+    },
+    {
+      "id": "salat_2",
+      "kategori": "SETELAH_SALAT",
+      "judul": "Tahmid Setelah Salat",
+      "arab": "الْحَمْدُ لِلَّهِ",
+      "latin": "Alhamdulillah",
+      "terjemahan": "Segala puji bagi Allah",
+      "target": 33,
+      "rujukan": "HR. Muslim no. 597"
+    },
+    {
+      "id": "salat_3",
+      "kategori": "SETELAH_SALAT",
+      "judul": "Takbir Setelah Salat",
+      "arab": "اللَّهُ أَكْبَرُ",
+      "latin": "Allahu Akbar",
+      "terjemahan": "Allah Maha Besar",
+      "target": 33,
+      "rujukan": "HR. Muslim no. 597"
+    }
+  ],
+  "doa_harian": [
+    {
+      "id": "doa_1",
+      "kategori": "DOA_HARIAN",
+      "judul": "Doa Kebaikan Dunia Akhirat",
+      "arab": "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+      "latin": "Rabbana atina fid-dunya hasanah wa fil-akhirati hasanah wa qina 'adzaban-nar",
+      "terjemahan": "Ya Tuhan kami, berilah kami kebaikan di dunia dan kebaikan di akhirat serta peliharalah kami dari siksa neraka",
+      "target": 1,
+      "rujukan": "QS. Al-Baqarah: 201"
+    }
+  ],
+  "tasbih": [
+    {
+      "id": "tasbih_istighfar",
+      "kategori": "TASBIH",
+      "judul": "Istighfar",
+      "arab": "أَسْتَغْفِرُ اللَّهَ",
+      "latin": "Astaghfirullah",
+      "terjemahan": "Aku memohon ampun kepada Allah",
+      "target": 33,
+      "rujukan": "HR. Muslim no. 2702"
+    }
+  ]
+}

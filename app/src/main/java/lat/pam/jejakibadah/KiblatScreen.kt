@@ -1,5 +1,6 @@
 package lat.pam.jejakibadah
 
+import android.hardware.SensorManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -38,14 +39,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import lat.pam.jejakibadah.data.preferences.UserPreferencesRepository
+import lat.pam.jejakibadah.service.location.QiblaCalculator
+import lat.pam.jejakibadah.service.sensor.CompassSensorManager
 import lat.pam.jejakibadah.ui.theme.*
+import lat.pam.jejakibadah.util.HijriCalendarHelper
 
 data class HijriDayCellData(
     val dayName: String,
@@ -62,65 +71,118 @@ fun KiblatScreen(
     isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onNavigateTab: (Int) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // Segmented Mode: 0 = Semua (Kiblat + Kalender), 1 = Fokus Kalender Hijriah
+    // Preferensi dari DataStore (Dev B)
+    val prefsRepo = remember { UserPreferencesRepository(context) }
+    val savedKota by prefsRepo.kota.collectAsState(initial = "")
+    val savedLat by prefsRepo.latitude.collectAsState(initial = "")
+    val savedLon by prefsRepo.longitude.collectAsState(initial = "")
+    val hijriCorrection by prefsRepo.hijriCorrection.collectAsState(initial = 0)
+
+    // Default koordinat Bandung jika pengguna belum mengatur lokasi di Settings
+    val activeLat = savedLat.toDoubleOrNull() ?: -6.9175
+    val activeLon = savedLon.toDoubleOrNull() ?: 107.6191
+    val activeCityLabel = savedKota.ifBlank { "Bandung, Jawa Barat" }
+
+    // Hitung arah & jarak kiblat nyata
+    val qiblaInfo = remember(activeLat, activeLon) {
+        QiblaCalculator.calculate(activeLat, activeLon)
+    }
+
+    // Sensor Kompas Real-Time
+    val compassManager = remember { CompassSensorManager(context) }
+    val deviceAzimuth by compassManager.azimuthFlow.collectAsState()
+    val sensorAccuracy by compassManager.accuracyFlow.collectAsState()
+
+    DisposableEffect(compassManager) {
+        compassManager.mulai()
+        onDispose { compassManager.hentikan() }
+    }
+
+    // Segmented Mode: 0 = Arah Kiblat + Kalender, 1 = Fokus Kalender Hijriah
     var selectedTabMode by remember { mutableIntStateOf(0) }
 
     // State Kompas & Kalibrasi
-    var qiblaDegree by remember { mutableFloatStateOf(295f) }
     var hapticEnabled by remember { mutableStateOf(true) }
-    var isCalibrating by remember { mutableStateOf(false) }
     var showCalibrationSheet by remember { mutableStateOf(false) }
 
-    // Animasi rotasi jarum kompas (295° = -65° dari arah Utara atas)
+    // Sudut relatif jarum kiblat terhadap arah hadap HP saat ini
+    val relativeQiblaAngle = remember(qiblaInfo.bearingDegrees, deviceAzimuth) {
+        val diff = (qiblaInfo.bearingDegrees - deviceAzimuth + 360f) % 360f
+        if (diff > 180f) diff - 360f else diff
+    }
+
+    val isFacingQibla = abs(relativeQiblaAngle) <= 5f
+
+    // Getaran haptic lembut saat HP tepat menghadap arah kiblat
+    var wasFacingQibla by remember { mutableStateOf(false) }
+    LaunchedEffect(isFacingQibla) {
+        if (isFacingQibla && !wasFacingQibla && hapticEnabled) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        wasFacingQibla = isFacingQibla
+    }
+
     val needleAngle by animateFloatAsState(
-        targetValue = if (isCalibrating) -25f else (qiblaDegree - 360f),
-        animationSpec = tween(durationMillis = 600),
-        finishedListener = {
-            if (isCalibrating) {
-                isCalibrating = false
-                if (hapticEnabled) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-            }
-        },
+        targetValue = if (compassManager.isSensorAvailable) relativeQiblaAngle else (qiblaInfo.bearingDegrees - 360f),
+        animationSpec = tween(durationMillis = 150),
         label = "qibla_needle_rotation"
     )
+
+    val accuracyLabel = when {
+        !compassManager.isSensorAvailable -> "Sensor Terbatas"
+        sensorAccuracy == SensorManager.SENSOR_STATUS_UNRELIABLE ||
+                sensorAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Perlu Kalibrasi"
+        else -> "Kompas Presisi"
+    }
 
     // Navigasi minggu pada kalender Hijriah (0 = minggu aktif)
     var weekOffset by remember { mutableIntStateOf(0) }
 
-    val weekHijriCells = remember(weekOffset) {
-        when (weekOffset) {
-            -1 -> listOf(
-                HijriDayCellData("Min", 15, "5 H"),
-                HijriDayCellData("Sen", 16, "6 H"),
-                HijriDayCellData("Sel", 17, "7 H"),
-                HijriDayCellData("Rab", 18, "8 H"),
-                HijriDayCellData("Kam", 19, "9 H"),
-                HijriDayCellData("Jum", 20, "10 H"),
-                HijriDayCellData("Sab", 21, "11 H", isWeekend = true)
-            )
-            1 -> listOf(
-                HijriDayCellData("Min", 29, "19 H"),
-                HijriDayCellData("Sen", 30, "20 H"),
-                HijriDayCellData("Sel", 1, "21 H"),
-                HijriDayCellData("Rab", 2, "22 H"),
-                HijriDayCellData("Kam", 3, "23 H"),
-                HijriDayCellData("Jum", 4, "24 H"),
-                HijriDayCellData("Sab", 5, "25 H", isWeekend = true)
-            )
-            else -> listOf(
-                HijriDayCellData("Min", 22, "12 H"),
-                HijriDayCellData("Sen", 23, "13 H", isAyyamulBidh = true),
-                HijriDayCellData("Sel", 24, "14 H", isAyyamulBidh = true),
-                HijriDayCellData("Rab", 25, "15 H", isAyyamulBidh = true),
-                HijriDayCellData("Kam", 26, "16 H"),
-                HijriDayCellData("Jum", 27, "17 H", isHolidayHighlight = true),
-                HijriDayCellData("Sab", 28, "18 H", isWeekend = true)
+    val weekStrip = remember(weekOffset, hijriCorrection) {
+        HijriCalendarHelper.getWeekStrip(weekOffset = weekOffset, correctionDays = hijriCorrection)
+    }
+
+    val weekHijriCells = remember(weekStrip) {
+        val localeId = Locale("id", "ID")
+        weekStrip.map { (gregorian, hijri) ->
+            val dayName = gregorian.dayOfWeek.getDisplayName(TextStyle.SHORT, localeId)
+            val isImportantDay = (hijri.month == 1 && hijri.day == 1) ||
+                    (hijri.month == 3 && hijri.day == 12) ||
+                    (hijri.month == 7 && hijri.day == 27) ||
+                    (hijri.month == 9 && hijri.day == 1) ||
+                    (hijri.month == 10 && hijri.day == 1) ||
+                    (hijri.month == 12 && hijri.day == 10)
+            HijriDayCellData(
+                dayName = dayName,
+                gregorianDay = gregorian.dayOfMonth,
+                hijriDay = "${hijri.day} H",
+                isAyyamulBidh = hijri.isAyyamulBidh,
+                isHolidayHighlight = isImportantDay,
+                isWeekend = gregorian.dayOfWeek.value == 7
             )
         }
+    }
+
+    val hijriHeaderTitle = remember(weekStrip) {
+        val first = weekStrip.first().second
+        val last = weekStrip.last().second
+        if (first.monthName == last.monthName) {
+            "${first.monthName}${first.year} H"
+        } else {
+            "${first.monthName} – ${last.monthName}${last.year} H"
+        }
+    }
+
+    val gregorianSubtitle = remember(weekStrip) {
+        val localeId = Locale("id", "ID")
+        val first = weekStrip.first().first
+        val last = weekStrip.last().first
+        val m1 = first.month.getDisplayName(TextStyle.FULL, localeId)
+        val m2 = last.month.getDisplayName(TextStyle.FULL, localeId)
+        if (m1 == m2) "$m1 ${first.year}" else "$m1 – $m2${last.year}"
     }
 
     Box(
@@ -195,7 +257,7 @@ fun KiblatScreen(
                                         .background(if (isDarkTheme) EmeraldDark else EmeraldLight)
                                 )
                                 Text(
-                                    text = if (isCalibrating) "Kalibrasi..." else "Kompas Presisi",
+                                    text = accuracyLabel,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isDarkTheme) BrandCyan else EmeraldLight,
@@ -261,12 +323,18 @@ fun KiblatScreen(
                 }
             }
 
-            // 2. Primary Card: Kompas Kiblat Minimalis (Tampil pada mode Arah Kiblat)
+            // 2. Primary Card: Kompas Kiblat Real-Time
             if (selectedTabMode == 0) {
                 item {
                     QiblaCompassCard(
-                        degree = qiblaDegree.toInt(),
+                        degree = qiblaInfo.bearingDegrees.toInt(),
+                        cardinal = qiblaInfo.cardinalDirection,
+                        distanceKm = qiblaInfo.distanceKm,
+                        cityLabel = activeCityLabel,
+                        lat = activeLat,
+                        lon = activeLon,
                         needleAngle = needleAngle,
+                        isFacingQibla = isFacingQibla,
                         isDark = isDarkTheme,
                         hapticEnabled = hapticEnabled,
                         onToggleHaptic = {
@@ -286,10 +354,11 @@ fun KiblatScreen(
             item {
                 HijriCalendarCard(
                     cells = weekHijriCells,
-                    subtitleMonth = if (weekOffset == 1) "Nov – Des 2026" else "November 2026",
+                    hijriTitle = hijriHeaderTitle,
+                    subtitleMonth = gregorianSubtitle,
                     isDark = isDarkTheme,
-                    onPrevWeek = { if (weekOffset > -1) weekOffset -= 1 },
-                    onNextWeek = { if (weekOffset < 1) weekOffset += 1 }
+                    onPrevWeek = { weekOffset -= 1 },
+                    onNextWeek = { weekOffset += 1 }
                 )
             }
         }
@@ -372,9 +441,12 @@ fun KiblatScreen(
                         }
                         Button(
                             onClick = {
+                                compassManager.hentikan()
+                                compassManager.mulai()
+                                if (hapticEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
                                 showCalibrationSheet = false
-                                isCalibrating = true
-                                qiblaDegree = 295f
                             },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
@@ -382,7 +454,7 @@ fun KiblatScreen(
                                 .weight(1f)
                                 .height(46.dp)
                         ) {
-                            Text("Mulai Kalibrasi", fontWeight = FontWeight.Bold)
+                            Text("Segarkan Sensor", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -394,7 +466,13 @@ fun KiblatScreen(
 @Composable
 private fun QiblaCompassCard(
     degree: Int,
+    cardinal: String,
+    distanceKm: Int,
+    cityLabel: String,
+    lat: Double,
+    lon: Double,
     needleAngle: Float,
+    isFacingQibla: Boolean,
     isDark: Boolean,
     hapticEnabled: Boolean,
     onToggleHaptic: () -> Unit,
@@ -403,6 +481,15 @@ private fun QiblaCompassCard(
     val activeAccent = if (isDark) BrandCyan else BrandBlue
     val outerRingColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
     val innerRingColor = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFCBD5E1).copy(alpha = 0.7f)
+
+    val formattedDistance = remember(distanceKm) {
+        String.format(Locale("id", "ID"), "%,d km", distanceKm)
+    }
+    val formattedCoords = remember(lat, lon) {
+        val latDir = if (lat < 0) "S" else "N"
+        val lonDir = if (lon < 0) "W" else "E"
+        String.format(Locale.US, "%.4f° %s, %.4f° %s", abs(lat), latDir, abs(lon), lonDir)
+    }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -415,7 +502,6 @@ private fun QiblaCompassCard(
                 .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Dial Kompas 224dp
             Box(
                 modifier = Modifier.size(224.dp),
                 contentAlignment = Alignment.Center
@@ -498,7 +584,7 @@ private fun QiblaCompassCard(
                         .padding(start = 16.dp)
                 )
 
-                // Penanda Target Ka'bah di Barat Laut (~295°) dengan jarak aman dari garis lingkaran
+                // Penanda Target Ka'bah
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -529,7 +615,7 @@ private fun QiblaCompassCard(
                     )
                 }
 
-                // Jarum Kompas Berputar ke 295° NW
+                // Jarum Kompas Real-Time
                 Canvas(
                     modifier = Modifier
                         .size(156.dp)
@@ -544,7 +630,10 @@ private fun QiblaCompassCard(
                         lineTo(cx + 7.dp.toPx(), cy)
                         close()
                     }
-                    drawPath(path = northPath, color = activeAccent)
+                    drawPath(
+                        path = northPath,
+                        color = if (isFacingQibla) (if (isDark) EmeraldDark else EmeraldLight) else activeAccent
+                    )
 
                     val southPath = Path().apply {
                         moveTo(cx, size.height - 12.dp.toPx())
@@ -575,7 +664,6 @@ private fun QiblaCompassCard(
                 }
             }
 
-            // Derajat & Arah Utama
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -588,7 +676,7 @@ private fun QiblaCompassCard(
                     lineHeight = 36.sp
                 )
                 Text(
-                    text = "NW",
+                    text = cardinal,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = activeAccent,
@@ -596,7 +684,7 @@ private fun QiblaCompassCard(
                 )
             }
             Text(
-                text = "Arah Kiblat: Barat Laut",
+                text = "Arah Kiblat dari Lokasi Anda",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -607,10 +695,22 @@ private fun QiblaCompassCard(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (isDark) EmeraldBgDark.copy(alpha = 0.65f) else EmeraldBgLight)
+                    .background(
+                        if (isFacingQibla) {
+                            if (isDark) EmeraldBgDark.copy(alpha = 0.65f) else EmeraldBgLight
+                        } else if (isDark) {
+                            DarkSubCard
+                        } else {
+                            Color(0xFFF1F5F9)
+                        }
+                    )
                     .border(
                         1.dp,
-                        if (isDark) EmeraldDark.copy(alpha = 0.4f) else EmeraldLight.copy(alpha = 0.35f),
+                        if (isFacingQibla) {
+                            if (isDark) EmeraldDark.copy(alpha = 0.4f) else EmeraldLight.copy(alpha = 0.35f)
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
                         CircleShape
                     )
                     .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -620,16 +720,24 @@ private fun QiblaCompassCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = if (isFacingQibla) Icons.Rounded.CheckCircle else Icons.Rounded.Explore,
                         contentDescription = null,
-                        tint = if (isDark) EmeraldDark else EmeraldLight,
+                        tint = if (isFacingQibla) {
+                            if (isDark) EmeraldDark else EmeraldLight
+                        } else {
+                            activeAccent
+                        },
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "Tepat Menghadap Kiblat",
+                        text = if (isFacingQibla) "Tepat Menghadap Kiblat" else "Putar Ponsel ke Arah Jarum",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isDark) EmeraldDark else EmeraldLight
+                        color = if (isFacingQibla) {
+                            if (isDark) EmeraldDark else EmeraldLight
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 }
             }
@@ -645,14 +753,14 @@ private fun QiblaCompassCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "7.912 km",
+                    text = formattedDistance,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Text(
-                text = "Bandung, Jawa Barat (6.9175° S, 107.6191° E)",
+                text = "$cityLabel ($formattedCoords)",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 modifier = Modifier.padding(top = 2.dp)
@@ -731,6 +839,7 @@ private fun QiblaCompassCard(
 @Composable
 private fun HijriCalendarCard(
     cells: List<HijriDayCellData>,
+    hijriTitle: String,
     subtitleMonth: String,
     isDark: Boolean,
     onPrevWeek: () -> Unit,
@@ -758,7 +867,7 @@ private fun HijriCalendarCard(
                         color = activeAccent
                     )
                     Text(
-                        text = "Rajab – Sya'ban 1448 H",
+                        text = hijriTitle,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -881,9 +990,9 @@ private fun HijriCalendarCard(
                 AgendaItemRow(
                     icon = Icons.Rounded.Star,
                     iconTint = if (isDark) AmberDark else AmberLight,
-                    title = "Isra Mi'raj 1448 H",
-                    subtitle = "27 Nov • 17 Rajab 1448 H",
-                    badge = "Libur",
+                    title = "Puasa Sunnah Senin & Kamis",
+                    subtitle = "Setiap pekan • Sunnah Muakkadah",
+                    badge = "Sunnah",
                     isPrimaryBadge = true,
                     isDark = isDark
                 )
@@ -891,7 +1000,7 @@ private fun HijriCalendarCard(
                     icon = Icons.Rounded.AutoAwesome,
                     iconTint = activeAccent,
                     title = "Puasa Ayyamul Bidh",
-                    subtitle = "23–25 Nov • 13, 14, 15 Rajab",
+                    subtitle = "Tanggal 13, 14, 15 setiap bulan Hijriah",
                     badge = "Sunnah",
                     isPrimaryBadge = false,
                     isDark = isDark
