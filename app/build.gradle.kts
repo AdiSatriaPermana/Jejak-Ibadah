@@ -40,6 +40,12 @@ android {
     }
 }
 
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -53,14 +59,22 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
+    // Jetpack DataStore — preferensi & sesi (kerangka: UserPreferencesRepository, Orang 2)
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
+
     // Room Database (menggunakan kapt yang sudah aktif di proyek)
     val roomVersion = "2.7.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     kapt("androidx.room:room-compiler:$roomVersion")
 
-    // KERANGKA Orang 4 (feat/autentikasi-keamanan-nav): Navigation Compose
-    implementation("androidx.navigation:navigation-compose:2.10.2")
+    // KERANGKA Orang 1 (feat/backend-jadwal-salat-azan):
+    //  - adhan2        : perhitungan waktu salat metode Kemenag RI
+    //  - play-services : FusedLocationProvider (GPS untuk jadwal per kota & kiblat Orang 3)
+    //  - work-runtime  : penjadwalan ulang pengingat azan (WorkManager)
+    implementation("com.batoulapps.adhan:adhan2:0.0.6")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

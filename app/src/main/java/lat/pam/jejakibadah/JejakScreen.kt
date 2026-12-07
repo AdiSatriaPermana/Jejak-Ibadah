@@ -32,12 +32,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.data.local.entity.IbadahTypeEntity
+import lat.pam.jejakibadah.domain.StreakCalculator
 import lat.pam.jejakibadah.ui.theme.*
+import java.time.LocalDate
+import java.time.YearMonth
 
 // Status harian pada Heatmap
 enum class DayHeatmapStatus {
@@ -46,6 +52,38 @@ enum class DayHeatmapStatus {
     FREEZE,
     JEDA,
     BELUM
+}
+
+/** Nama bulan panjang (indeks 0..11). */
+private val NAMA_BULAN = listOf(
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+)
+
+/** Nama bulan singkat untuk caption & hint (Jan, Feb, ... Des). */
+private val NAMA_BULAN_SINGKAT =
+    listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+
+/**
+ * Pemetaan pill filter -> kode jenis ibadah yang ikut dihitung
+ * (streak, rekor, heatmap, persentase, freeze, koreksi).
+ */
+private fun kodesFilter(filter: String, jenis: List<IbadahTypeEntity>): List<String> = when (filter) {
+    "Semua Salat" -> jenis.filter { it.kategori == "SALAT" }.map { it.kode }
+    "Subuh" -> listOf("SALAT_SUBUH")
+    "Dzikir Pagi" -> listOf("DZIKIR_PAGI")
+    "Tilawah" -> listOf("TILAWAH")
+    "Puasa" -> emptyList() // belum ada jenis ibadah PUASA di database
+    else -> jenis.map { it.kode }
+}
+
+/** Status log Room -> enum heatmap. Status tak dikenal dianggap BELUM. */
+private fun statusHeatmapDari(status: String): DayHeatmapStatus = when (status) {
+    "TEPAT_WAKTU" -> DayHeatmapStatus.TEPAT_WAKTU
+    "TERLAMBAT" -> DayHeatmapStatus.TERLAMBAT
+    "FREEZE" -> DayHeatmapStatus.FREEZE
+    "JEDA" -> DayHeatmapStatus.JEDA
+    else -> DayHeatmapStatus.BELUM
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,31 +95,100 @@ fun JejakScreen(
 ) {
     val isDark = isDarkTheme
 
+    // --- Data NYATA dari Room (Fase 7 — Orang 2) ---
+    val context = LocalContext.current
+    val repository = remember {
+        (context.applicationContext as JejakIbadahApplication).ibadahRepository
+    }
+    val scope = rememberCoroutineScope()
+    val hariIni = remember { LocalDate.now() }
+    val hariIniIso = remember { hariIni.toString() }
+    val tahunKini = hariIni.year
+    val bulanKini = hariIni.monthValue
+
     // Filter jenis ibadah
     val worshipFilters = listOf("Semua Salat", "Subuh", "Dzikir Pagi", "Tilawah", "Puasa")
     var selectedFilter by remember { mutableStateOf("Semua Salat") }
 
-    // State Streak & Kuota Freeze
-    var currentStreak by remember { mutableIntStateOf(14) }
-    val longestStreak = 28
-    var freezeQuota by remember { mutableIntStateOf(2) }
-    var isFreezeTodayActive by remember { mutableStateOf(false) }
-    var isJedaTodayActive by remember { mutableStateOf(false) }
+    val jenisAktif by repository.jenisIbadahAktif.collectAsState(initial = emptyList())
+    val semuaLogs by repository.allLogs.collectAsState(initial = emptyList())
+    val logsHariIni by repository.logsByTanggal(hariIniIso).collectAsState(initial = emptyList())
+    val freezesBulanIni by repository.freezesBulan(tahunKini, bulanKini)
+        .collectAsState(initial = emptyList())
 
-    // Data kalender November 2026 (Tanggal 1..30)
-    var novemberStatuses by remember {
-        mutableStateOf(
-            (1..30).associateWith { day ->
-                when (day) {
-                    8, 14 -> DayHeatmapStatus.TERLAMBAT
-                    in 1..21 -> DayHeatmapStatus.TEPAT_WAKTU
-                    else -> DayHeatmapStatus.BELUM
-                }
-            }
-        )
+    // Navigasi bulan pada heatmap (default: bulan berjalan)
+    var bulanTampil by remember { mutableStateOf(YearMonth.from(hariIni)) }
+    val logsBulanTampil by remember(bulanTampil) {
+        repository.logsByBulan(bulanTampil.toString())
+    }.collectAsState(initial = emptyList())
+
+    // Jenis ibadah yang ikut dihitung sesuai pill filter yang dipilih
+    val kodesTerpilih = remember(selectedFilter, jenisAktif) { kodesFilter(selectedFilter, jenisAktif) }
+    val idsTerpilih = remember(kodesTerpilih, jenisAktif) {
+        jenisAktif.filter { it.kode in kodesTerpilih }.map { it.id }.toSet()
     }
 
-    // BottomSheet koreksi tanggal (H-1 s.d. H-3 -> tanggal 19, 20, 21) & konfirmasi Freeze
+    // Streak & rekor dari seluruh riwayat (melintasi batas bulan), digabung per hari
+    // supaya filter multi-jenis (mis. "Semua Salat") tidak menghitung hari dua kali.
+    val logsTerpilih = remember(semuaLogs, idsTerpilih) {
+        StreakCalculator.gabungPerHari(semuaLogs.filter { it.typeId in idsTerpilih })
+    }
+    val currentStreak = remember(logsTerpilih) {
+        StreakCalculator.streakAktif(logsTerpilih, hariIniIso)
+    }
+    val longestStreak = remember(logsTerpilih) {
+        StreakCalculator.rekorTerpanjang(logsTerpilih)
+    }
+    val streakSejak = if (currentStreak > 0) {
+        val tanggal = hariIni.minusDays((currentStreak - 1).toLong())
+        "Konsisten sejak ${tanggal.dayOfMonth} ${NAMA_BULAN_SINGKAT[tanggal.monthValue - 1]}"
+    } else {
+        "Belum ada streak — mulai kapanpun"
+    }
+
+    // Kuota freeze bulan ini: paling sedikit tersisa di antara jenis ibadah terpilih
+    val freezeQuota = remember(freezesBulanIni, idsTerpilih) {
+        if (idsTerpilih.isEmpty()) 2
+        else idsTerpilih.minOf { id ->
+            val f = freezesBulanIni.firstOrNull { it.typeId == id }
+            (f?.kuotaTotal ?: 2) - (f?.kuotaTerpakai ?: 0)
+        }.coerceAtLeast(0)
+    }
+
+    // Status tombol Jeda/Freeze hari ini — diturunkan dari log, bukan state yang diingat
+    val logsHariIniTerpilih = remember(logsHariIni, idsTerpilih) {
+        logsHariIni.filter { it.typeId in idsTerpilih }
+    }
+    val isFreezeTodayActive = logsHariIniTerpilih.any { it.status == "FREEZE" }
+    val isJedaTodayActive = logsHariIniTerpilih.any { it.status == "JEDA" }
+    val statusPerKodeHariIni = remember(logsHariIniTerpilih, jenisAktif) {
+        val idKeKode = jenisAktif.associate { it.id to it.kode }
+        logsHariIniTerpilih
+            .mapNotNull { log -> idKeKode[log.typeId]?.let { it to log.status } }
+            .toMap()
+    }
+
+    // Heatmap bulan yang sedang ditampilkan + persentase pemenuhan (bukan literal "92%")
+    val logsBulanTerpilih = remember(logsBulanTampil, idsTerpilih) {
+        StreakCalculator.gabungPerHari(logsBulanTampil.filter { it.typeId in idsTerpilih })
+    }
+    val statusesPerHari = remember(logsBulanTerpilih) {
+        logsBulanTerpilih.mapNotNull { log ->
+            val hari = runCatching { LocalDate.parse(log.tanggal) }.getOrNull()?.dayOfMonth
+                ?: return@mapNotNull null
+            hari to statusHeatmapDari(log.status)
+        }.toMap()
+    }
+    val hariDalamBulan =
+        if (bulanTampil == YearMonth.from(hariIni)) hariIni.dayOfMonth else bulanTampil.lengthOfMonth()
+    val persentaseBulan = remember(logsBulanTerpilih, hariDalamBulan) {
+        StreakCalculator.persentasePemenuhan(logsBulanTerpilih, hariDalamBulan)
+    }
+
+    // Jendela koreksi H-1 s.d. H-3 (tanggal "yyyy-MM-dd" yang masih boleh diedit)
+    val tanggalKoreksi = remember(hariIniIso) { StreakCalculator.jendelaKoreksi(hariIniIso).toSet() }
+
+    // BottomSheet koreksi tanggal (H-1 s.d. H-3) & konfirmasi Freeze
     var editingDay by remember { mutableStateOf<Int?>(null) }
     var showFreezeSheet by remember { mutableStateOf(false) }
 
@@ -243,7 +350,7 @@ fun JejakScreen(
                                 )
                             }
                             Text(
-                                text = "Konsisten sejak 8 Nov",
+                                text = streakSejak,
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                 modifier = Modifier.padding(top = 2.dp)
@@ -309,7 +416,7 @@ fun JejakScreen(
                                 )
                             }
                             Text(
-                                text = "Pernah dicapai Okt 2026",
+                                text = "Sepanjang riwayat ibadah",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                 modifier = Modifier.padding(top = 2.dp)
@@ -364,13 +471,32 @@ fun JejakScreen(
                             // Tombol Jeda Hari Ini (Ikon Vektor Pause)
                             Surface(
                                 onClick = {
-                                    isJedaTodayActive = !isJedaTodayActive
-                                    if (isJedaTodayActive && isFreezeTodayActive) {
-                                        isFreezeTodayActive = false
-                                        freezeQuota += 1
-                                    }
-                                    novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                        this[22] = if (isJedaTodayActive) DayHeatmapStatus.JEDA else DayHeatmapStatus.BELUM
+                                    val jadiAktif = !isJedaTodayActive
+                                    scope.launch {
+                                        if (jadiAktif) {
+                                            kodesTerpilih.forEach { kode ->
+                                                when (statusPerKodeHariIni[kode]) {
+                                                    // Sudah tercatat aktif/jeda — jangan ditimpa.
+                                                    "TEPAT_WAKTU", "TERLAMBAT", "JEDA" -> Unit
+                                                    "FREEZE" -> {
+                                                        // Jeda menggantikan freeze hari ini — kuota dikembalikan.
+                                                        val type = jenisAktif.firstOrNull { it.kode == kode }
+                                                        if (type != null) {
+                                                            repository.batalkanStreakFreeze(type.id, tahunKini, bulanKini)
+                                                        }
+                                                        repository.catatIbadah(hariIniIso, kode, "JEDA")
+                                                    }
+                                                    else -> repository.catatIbadah(hariIniIso, kode, "JEDA")
+                                                }
+                                            }
+                                        } else {
+                                            // Matikan Jeda: kembalikan hanya yang berstatus JEDA.
+                                            kodesTerpilih.forEach { kode ->
+                                                if (statusPerKodeHariIni[kode] == "JEDA") {
+                                                    repository.catatIbadah(hariIniIso, kode, "BELUM")
+                                                }
+                                            }
+                                        }
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
@@ -424,10 +550,13 @@ fun JejakScreen(
                             Surface(
                                 onClick = {
                                     if (isFreezeTodayActive) {
-                                        isFreezeTodayActive = false
-                                        freezeQuota += 1
-                                        novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                            this[22] = DayHeatmapStatus.BELUM
+                                        scope.launch {
+                                            kodesTerpilih.forEach { kode ->
+                                                val type = jenisAktif.firstOrNull { it.kode == kode }
+                                                if (type != null) {
+                                                    repository.batalkanStreakFreeze(type.id, tahunKini, bulanKini)
+                                                }
+                                            }
                                         }
                                     } else if (freezeQuota > 0) {
                                         showFreezeSheet = true
@@ -484,14 +613,23 @@ fun JejakScreen(
                 }
             }
 
-            // 5. Calendar Heatmap Card (November 2026)
+            // 5. Calendar Heatmap Card (bulan yang sedang ditampilkan)
             item {
                 CalendarHeatmapCard(
-                    statuses = novemberStatuses,
+                    statuses = statusesPerHari,
+                    tahun = bulanTampil.year,
+                    bulan = bulanTampil.monthValue,
+                    persentase = persentaseBulan,
+                    tanggalKoreksi = tanggalKoreksi,
                     isDark = isDark,
+                    bolehMaju = bulanTampil < YearMonth.from(hariIni),
+                    onBulanSebelumnya = { bulanTampil = bulanTampil.minusMonths(1) },
+                    onBulanBerikutnya = {
+                        if (bulanTampil < YearMonth.from(hariIni)) bulanTampil = bulanTampil.plusMonths(1)
+                    },
                     onDayClick = { day ->
-                        // BR-06: Koreksi hanya diizinkan untuk H-1 s.d. H-3 (Tanggal 19, 20, 21)
-                        if (day in 19..21) {
+                        // BR-06: koreksi hanya untuk tanggal dalam jendela H-1 s.d. H-3
+                        if (bulanTampil.atDay(day).toString() in tanggalKoreksi) {
                             editingDay = day
                         }
                     }
@@ -556,7 +694,7 @@ fun JejakScreen(
                     }
 
                     Text(
-                        text = "Streak aktif kamu akan tetap terlindungi hari ini tanpa mengurangi hitungan beruntun. Sisa kuota bulan ini akan menjadi ${freezeQuota - 1}/2.",
+                        text = "Streak aktif kamu akan tetap terlindungi hari ini tanpa mengurangi hitungan beruntun. Sisa kuota bulan ini akan menjadi ${(freezeQuota - 1).coerceAtLeast(0)}/2.",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -577,11 +715,13 @@ fun JejakScreen(
                         }
                         Button(
                             onClick = {
-                                freezeQuota -= 1
-                                isFreezeTodayActive = true
-                                isJedaTodayActive = false
-                                novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                    this[22] = DayHeatmapStatus.FREEZE
+                                scope.launch {
+                                    kodesTerpilih.forEach { kode ->
+                                        val type = jenisAktif.firstOrNull { it.kode == kode }
+                                        if (type != null) {
+                                            repository.pakaiStreakFreeze(type.id, tahunKini, bulanKini)
+                                        }
+                                    }
                                 }
                                 showFreezeSheet = false
                             },
@@ -600,6 +740,7 @@ fun JejakScreen(
 
         // BottomSheet Koreksi Data Mundur (H-1 s.d. H-3)
         editingDay?.let { day ->
+            val isoKoreksi = bulanTampil.atDay(day).toString()
             ModalBottomSheet(
                 onDismissRequest = { editingDay = null },
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -614,7 +755,7 @@ fun JejakScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Koreksi Tanggal $day Nov 2026",
+                        text = "Koreksi Tanggal $day ${NAMA_BULAN[bulanTampil.monthValue - 1]} ${bulanTampil.year}",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -627,10 +768,12 @@ fun JejakScreen(
 
                     Button(
                         onClick = {
-                            novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                this[day] = DayHeatmapStatus.TEPAT_WAKTU
+                            scope.launch {
+                                kodesTerpilih.forEach {
+                                    repository.catatIbadahDenganKoreksi(isoKoreksi, it, "TEPAT_WAKTU")
+                                }
+                                editingDay = null
                             }
-                            editingDay = null
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
@@ -653,10 +796,12 @@ fun JejakScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                    this[day] = DayHeatmapStatus.TERLAMBAT
+                                scope.launch {
+                                    kodesTerpilih.forEach {
+                                        repository.catatIbadahDenganKoreksi(isoKoreksi, it, "TERLAMBAT")
+                                    }
+                                    editingDay = null
                                 }
-                                editingDay = null
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -674,10 +819,12 @@ fun JejakScreen(
 
                         OutlinedButton(
                             onClick = {
-                                novemberStatuses = novemberStatuses.toMutableMap().apply {
-                                    this[day] = DayHeatmapStatus.JEDA
+                                scope.launch {
+                                    kodesTerpilih.forEach {
+                                        repository.catatIbadahDenganKoreksi(isoKoreksi, it, "JEDA")
+                                    }
+                                    editingDay = null
                                 }
-                                editingDay = null
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -702,13 +849,29 @@ fun JejakScreen(
 @Composable
 private fun CalendarHeatmapCard(
     statuses: Map<Int, DayHeatmapStatus>,
+    tahun: Int,
+    bulan: Int,
+    persentase: Int,
+    tanggalKoreksi: Set<String>,
     isDark: Boolean,
+    bolehMaju: Boolean,
+    onBulanSebelumnya: () -> Unit,
+    onBulanBerikutnya: () -> Unit,
     onDayClick: (Int) -> Unit
 ) {
     val daysOfWeek = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Ahd")
-    val leadingEmptySlots = 6
-    val totalCells = leadingEmptySlots + 30
+    val yearMonth = YearMonth.of(tahun, bulan)
+    // Grid dimulai Senin (Sen = slot 0) — sesuai label daysOfWeek.
+    val leadingEmptySlots = yearMonth.atDay(1).dayOfWeek.value - 1
+    val jumlahHari = yearMonth.lengthOfMonth()
+    val totalCells = leadingEmptySlots + jumlahHari
     val rowsCount = (totalCells + 6) / 7
+    val namaBulan = NAMA_BULAN[bulan - 1]
+    // Tanggal koreksi H-1..H-3 yang jatuh di bulan tampil (masih boleh diedit).
+    val hariKoreksiTampil = tanggalKoreksi
+        .filter { it.startsWith("%04d-%02d".format(tahun, bulan)) }
+        .mapNotNull { it.substringAfterLast('-').toIntOrNull() }
+        .sorted()
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -727,7 +890,7 @@ private fun CalendarHeatmapCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "November 2026",
+                        text = "$namaBulan $tahun",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -738,13 +901,20 @@ private fun CalendarHeatmapCard(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = "Bulan Sebelumnya",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .clickable { onBulanSebelumnya() }
+                            .padding(4.dp)
+                            .size(18.dp)
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "Bulan Berikutnya",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (bolehMaju) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier
+                            .clickable(enabled = bolehMaju) { onBulanBerikutnya() }
+                            .padding(4.dp)
+                            .size(18.dp)
                     )
                 }
 
@@ -760,7 +930,7 @@ private fun CalendarHeatmapCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "92% Terpenuhi",
+                        text = "$persentase% Terpenuhi",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isDark) EmeraldDark else EmeraldLight,
@@ -800,13 +970,14 @@ private fun CalendarHeatmapCard(
                             val cellIndex = row * 7 + col
                             val dayNumber = cellIndex - leadingEmptySlots + 1
 
-                            if (dayNumber in 1..30) {
+                            if (dayNumber in 1..jumlahHari) {
                                 val status = statuses[dayNumber] ?: DayHeatmapStatus.BELUM
+                                val iso = "%04d-%02d-%02d".format(tahun, bulan, dayNumber)
                                 HeatmapDayCell(
                                     day = dayNumber,
                                     status = status,
                                     isDark = isDark,
-                                    isEditable = dayNumber in 19..21,
+                                    isEditable = iso in tanggalKoreksi,
                                     onClick = { onDayClick(dayNumber) },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -838,22 +1009,29 @@ private fun CalendarHeatmapCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "Ketuk tanggal H-1 s.d. H-3 (19–21 Nov) untuk koreksi data.",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+            if (hariKoreksiTampil.isNotEmpty()) {
+                val rentang = if (hariKoreksiTampil.size > 1) {
+                    "${hariKoreksiTampil.first()}–${hariKoreksiTampil.last()}"
+                } else {
+                    "${hariKoreksiTampil.first()}"
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Ketuk tanggal H-1 s.d. H-3 ($rentang ${namaBulan.take(3)}) untuk koreksi data.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

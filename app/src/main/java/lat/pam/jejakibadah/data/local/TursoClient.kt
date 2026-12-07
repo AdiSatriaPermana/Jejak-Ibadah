@@ -16,6 +16,19 @@ data class TursoUserDto(
     val createdAt: String
 )
 
+/**
+ * Baris `ibadah_log` untuk cadangan ke Turso (Orang 2 — Fase 5).
+ * [typeKode] dikirim, bukan typeId, agar ID lokal tidak bocor ke server.
+ */
+data class TursoIbadahLogDto(
+    val email: String,
+    val tanggal: String,
+    val typeKode: String,
+    val status: String,
+    val jumlah: Int?,
+    val waktuCatat: Long
+)
+
 object TursoClient {
     // GANTI DENGAN URL (pakai https://) & AUTH TOKEN DARI DASHBOARD TURSO KAMU
     private const val TURSO_HTTP_URL = "https://jejak-ibadah-allprmn.aws-ap-southeast-1.turso.io"
@@ -259,4 +272,99 @@ object TursoClient {
             Result.failure(e)
         }
     }
+
+    /**
+     * Cadangkan log ibadah pengguna ke tabel `ibadah_log` di Turso (Orang 2 — Fase 5).
+     *
+     * Satu permintaan pipeline berisi: CREATE TABLE IF NOT EXISTS + satu INSERT per baris
+     * dengan upsert `(email, tanggal, type_kode)` — aman dijalankan berulang, baris lama
+     * diperbarui, bukan terduplikasi. Token & URL memakai konstanta yang sama dengan
+     * fungsi lain (rotasi token oleh Orang 4 otomatis berlaku juga untuk backup ini).
+     */
+    suspend fun pushIbadahLogsToTurso(logs: List<TursoIbadahLogDto>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = URL("$TURSO_HTTP_URL/v2/pipeline")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    doOutput = true
+                }
+
+                val requests = JSONArray().apply {
+                    put(
+                        JSONObject().put("type", "execute").put(
+                            "stmt",
+                            JSONObject().put(
+                                "sql",
+                                """
+                                CREATE TABLE IF NOT EXISTS ibadah_log (
+                                    email TEXT NOT NULL,
+                                    tanggal TEXT NOT NULL,
+                                    type_kode TEXT NOT NULL,
+                                    status TEXT NOT NULL,
+                                    jumlah INTEGER,
+                                    waktu_catat INTEGER NOT NULL,
+                                    PRIMARY KEY (email, tanggal, type_kode)
+                                )
+                                """.trimIndent()
+                            )
+                        )
+                    )
+                    for (log in logs) {
+                        // Dua varian SQL: jumlah NULL tidak dikirim sebagai argumen
+                        // (API pipeline Turso tidak punya tipe "null" yang pasti aman).
+                        val sql = if (log.jumlah == null) {
+                            """
+                            INSERT INTO ibadah_log (email, tanggal, type_kode, status, jumlah, waktu_catat)
+                            VALUES (?, ?, ?, ?, NULL, ?)
+                            ON CONFLICT(email, tanggal, type_kode) DO UPDATE SET
+                                status = excluded.status,
+                                jumlah = excluded.jumlah,
+                                waktu_catat = excluded.waktu_catat
+                            """.trimIndent()
+                        } else {
+                            """
+                            INSERT INTO ibadah_log (email, tanggal, type_kode, status, jumlah, waktu_catat)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(email, tanggal, type_kode) DO UPDATE SET
+                                status = excluded.status,
+                                jumlah = excluded.jumlah,
+                                waktu_catat = excluded.waktu_catat
+                            """.trimIndent()
+                        }
+                        val args = JSONArray().apply {
+                            put(JSONObject().put("type", "text").put("value", log.email))
+                            put(JSONObject().put("type", "text").put("value", log.tanggal))
+                            put(JSONObject().put("type", "text").put("value", log.typeKode))
+                            put(JSONObject().put("type", "text").put("value", log.status))
+                            if (log.jumlah != null) {
+                                put(JSONObject().put("type", "integer").put("value", log.jumlah))
+                            }
+                            put(JSONObject().put("type", "integer").put("value", log.waktuCatat))
+                        }
+                        val stmt = JSONObject().apply {
+                            put("sql", sql)
+                            put("args", args)
+                        }
+                        put(JSONObject().put("type", "execute").put("stmt", stmt))
+                    }
+                    put(JSONObject().put("type", "close"))
+                }
+
+                conn.outputStream.use {
+                    it.write(JSONObject().put("requests", requests).toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code in 200..299) Result.success(Unit)
+                else Result.failure(Exception("Turso HTTP $code"))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 }
