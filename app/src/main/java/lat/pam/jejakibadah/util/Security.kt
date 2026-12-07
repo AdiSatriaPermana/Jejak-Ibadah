@@ -2,47 +2,78 @@ package lat.pam.jejakibadah.util
 
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
-/**
- * KERANGKA — Pengamanan kredensial pengguna (PDF modul 1 + audit keamanan).
- *
- * Pemilik tugas: Orang 4 (feat/autentikasi-keamanan-nav).
- *
- * MASALAH SAAT INI (AuthViewModel.kt L170-173):
- *   Password di-hash dengan SHA-256 TANPA salt → rentan rainbow table & brute force,
- *   dan hash-nya dikirim ke Turso untuk dibandingkan di sisi server.
- *
- * Target: hash bersalt per pengguna (mis. PBKDF2WithHmacSHA256 atau SHA-256 + salt unik),
- * format "pbkdf2$iterations$base64salt$base64hash", disimpan di app_users.password_hash.
- * PENTING: setelah metode hash berubah, akun lama yang hash-nya lama harus tetap bisa
- * diverifikasi atau dimigrasikan (diskusikan di TASKS.md).
- */
 object Security {
 
     const val ALGORITHM = "PBKDF2WithHmacSHA256"
     const val ITERATIONS = 120_000
     const val SALT_BYTES = 16
+    private const val KEY_LENGTH = 256
+    private const val PREFIX = "pbkdf2"
 
     /** Salt acak yang aman untuk satu pengguna. */
     fun generateSalt(): ByteArray {
-        TODO("Orang 4: SecureRandom().generateSeed / nextBytes(SALT_BYTES)")
+        val salt = ByteArray(SALT_BYTES)
+        SecureRandom().nextBytes(salt)
+        return salt
     }
 
     /**
      * Hash password dengan salt → string siap simpan.
-     * @param salt salt milik pengguna (hasil generateSalt, di-encode base64).
+     * Format: "pbkdf2$iterations$base64salt$base64hash"
      */
-    fun hashPassword(password: String, salt: ByteArray): String {
-        TODO("Orang 4: PBKDF2WithHmacSHA256 dengan ITERATIONS, kembalikan format pbkdf2<iter><salt><hash> (pisahkan dengan tanda dolar)")
+    fun hashPassword(password: String, salt: ByteArray = generateSalt()): String {
+        val hash = pbkdf2(password.toCharArray(), salt, ITERATIONS, KEY_LENGTH)
+        val encoder = Base64.getEncoder()
+        return "$PREFIX$$ITERATIONS$${encoder.encodeToString(salt)}$${encoder.encodeToString(hash)}"
     }
 
     /** Verifikasi password pengguna terhadap hash tersimpan (timing-safe). */
     fun verifyPassword(password: String, stored: String): Boolean {
-        TODO("Orang 4: parse format hash, hitung ulang, bandingkan MessageDigest.isEqual")
+        if (!stored.startsWith("$PREFIX$")) {
+            return verifyLegacySha256(password, stored)
+        }
+        val parts = stored.split("$")
+        if (parts.size != 4) return false
+
+        val iterations = parts[1].toIntOrNull() ?: return false
+        val salt = try {
+            Base64.getDecoder().decode(parts[2])
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        val expectedHash = try {
+            Base64.getDecoder().decode(parts[3])
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+
+        val actualHash = pbkdf2(password.toCharArray(), salt, iterations, expectedHash.size * 8)
+        return MessageDigest.isEqual(expectedHash, actualHash)
     }
 
-    /** Kompatibilitas mundur untuk akun lama (SHA-256 polos tanpa salt) — hanya bila masih diperlukan. */
+    /** Kompatibilitas mundur untuk akun lama (SHA-256 polos tanpa salt). */
     fun verifyLegacySha256(password: String, storedHash: String): Boolean {
-        TODO("Orang 4: SHA-256 polos seperti AuthViewModel L170-173, untuk transisi")
+        val bytes = MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+        val computedHex = bytes.joinToString("") { "%02x".format(it) }
+        return MessageDigest.isEqual(
+            computedHex.toByteArray(Charsets.UTF_8),
+            storedHash.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    fun isLegacyHash(storedHash: String): Boolean = !storedHash.startsWith("$PREFIX$")
+
+    private fun pbkdf2(
+        password: CharArray,
+        salt: ByteArray,
+        iterations: Int,
+        keyLength: Int
+    ): ByteArray {
+        val spec = PBEKeySpec(password, salt, iterations, keyLength)
+        return SecretKeyFactory.getInstance(ALGORITHM).generateSecret(spec).encoded
     }
 }

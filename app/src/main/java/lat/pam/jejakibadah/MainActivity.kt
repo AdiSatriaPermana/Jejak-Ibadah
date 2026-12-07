@@ -3,16 +3,8 @@ package lat.pam.jejakibadah
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -25,13 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.ui.navigation.JejakIbadahNavGraph
+import lat.pam.jejakibadah.ui.navigation.Routes
 import lat.pam.jejakibadah.ui.theme.JejakIbadahTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,12 +32,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val authViewModel: AuthViewModel = viewModel()
-            val authState by authViewModel.uiState.collectAsState()
-
-            // 0 = Terang, 1 = Gelap, 2 = Sistem — kini disimpan di DataStore
-            // (Fase 8 — Orang 2): pilihan tema bertahan setelah aplikasi dibuka ulang.
             val preferences = remember { (applicationContext as JejakIbadahApplication).preferences }
             val scope = rememberCoroutineScope()
+
             val themeModeTersimpan by preferences.themeMode.collectAsState(initial = "SYSTEM")
             val themeMode = when (themeModeTersimpan) {
                 "LIGHT" -> 0
@@ -60,49 +49,24 @@ class MainActivity : ComponentActivity() {
                 }
                 scope.launch { preferences.setThemeMode(mode) }
             }
-            var showSettings by rememberSaveable { mutableStateOf(false) }
 
-            // --- Sesi, onboarding & tab dari DataStore (Fase 9 — Orang 2) ---
-            // Dulu sesi disimpan di SharedPreferences (AuthViewModel) dan
-            // currentTab/isOnboardingCompleted di rememberSaveable — keduanya
-            // hilang saat aplikasi ditutup.
-            var sesiAwal by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+            // Tentukan startDestination sekali saat aplikasi dibuka dari DataStore
+            var startDestination by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
                 val masuk = preferences.isLoggedIn.first()
                 val onboarding = preferences.onboardingDone.first()
-                sesiAwal = onboarding to masuk
-            }
-            val currentTabTersimpan by preferences.currentTab.collectAsState(initial = 0)
+                val savedTab = preferences.currentTab.first()
 
-            // Override lokal agar respons UI seketika; DataStore tetap sumber bawaan.
-            var onboardingLokal by remember { mutableStateOf<Boolean?>(null) }
-            var currentTabLokal by remember { mutableStateOf<Int?>(null) }
-
-            val isOnboardingCompleted = onboardingLokal
-                ?: sesiAwal?.let { (onboarding, masuk) -> onboarding || masuk }
-                ?: false
-            val currentTab = currentTabLokal ?: currentTabTersimpan
-
-            val setOnboarding: (Boolean) -> Unit = { selesai ->
-                onboardingLokal = selesai
-                scope.launch { preferences.setOnboardingDone(selesai) }
-            }
-            val pindahTab: (Int) -> Unit = { tab ->
-                currentTabLokal = tab
-                scope.launch { preferences.setCurrentTab(tab) }
-            }
-
-            // Tampilkan layar "loading" sampai sesi terbaca — menutup bug gerbang
-            // login yang sempat kedip/tersangkut di L67-70 (dulu L67-70 membaca
-            // SharedPreferences yang sudah tidak dipakai).
-            val menungguSesi = onboardingLokal == null && sesiAwal == null
-
-            // Jika sesi login tersimpan di DataStore, lewati layar Login otomatis.
-            // Catatan: inilah jalur navigasi setelah login/daftar — LoginScreen
-            // tidak pernah memanggil onLoginSuccess (bug lama di L67-70).
-            LaunchedEffect(authState.currentUser) {
-                if (authState.currentUser != null) {
-                    setOnboarding(true)
+                startDestination = if (!onboarding && !masuk) {
+                    Routes.ONBOARDING
+                } else {
+                    when (savedTab) {
+                        0 -> Routes.BERANDA
+                        1 -> Routes.JEJAK
+                        2 -> Routes.DZIKIR
+                        3 -> Routes.KIBLAT
+                        else -> Routes.BERANDA
+                    }
                 }
             }
 
@@ -112,7 +76,6 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
 
-            // System bar (status bar & nav bar) mengikuti tema APLIKASI, bukan tema sistem
             DisposableEffect(useDarkTheme) {
                 this@MainActivity.enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(
@@ -127,117 +90,27 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
 
-            // Menyimpan state tiap tab (posisi scroll, rememberSaveable) saat pindah tab
-            val saveableStateHolder = rememberSaveableStateHolder()
-
-            // Menangani tombol Back sistem agar tidak langsung keluar aplikasi
-            BackHandler(enabled = showSettings || currentTab != 0) {
-                if (showSettings) {
-                    showSettings = false
-                } else if (currentTab != 0) {
-                    pindahTab(0)
-                }
-            }
-
             JejakIbadahTheme(darkTheme = useDarkTheme) {
-                val screenRouteKey = when {
-                    // Kotak kosong sesaat hingga DataStore terbaca (Fase 9) —
-                    // mencegah layar Login kedip di awal aplikasi.
-                    menungguSesi -> "loading"
-                    !isOnboardingCompleted -> "onboarding"
-                    showSettings -> "settings"
-                    else -> "tab_$currentTab"
-                }
-
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
-                    AnimatedContent(
-                        targetState = screenRouteKey,
-                        transitionSpec = {
-                            if (targetState == "settings" || initialState == "settings") {
-                                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 18 })
-                                    .togetherWith(fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 18 })
-                            } else {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                            }
-                        },
-                        label = "screen_transition"
-                    ) { route ->
-                        when (route) {
-                            "loading" -> {
-                                // Kotak kosong; warna latar sudah di Box induk.
-                                Box(modifier = Modifier.fillMaxSize())
-                            }
-                            "onboarding" -> {
-                                LoginScreen(
-                                    authViewModel = authViewModel,
-                                    isDarkTheme = useDarkTheme,
-                                    onToggleTheme = {
-                                        simpanTema(if (useDarkTheme) 0 else 1)
-                                    },
-                                    onLoginSuccess = {
-                                        setOnboarding(true)
-                                    },
-                                    onContinueOffline = {
-                                        authViewModel.continueAsOfflineGuest()
-                                        setOnboarding(true)
-                                    },
-                                    onNavigateBack = {
-                                        setOnboarding(true)
-                                    }
-                                )
-                            }
-                            "settings" -> {
-                                SettingsScreen(
-                                    selectedThemeMode = themeMode,
-                                    userEmail = authState.currentUser?.email,
-                                    onThemeModeChange = simpanTema,
-                                    onOpenLogin = {
-                                        showSettings = false
-                                        setOnboarding(false)
-                                    },
-                                    onLogout = {
-                                        authViewModel.logout()
-                                        showSettings = false
-                                        setOnboarding(false)
-                                    },
-                                    onNavigateBack = { showSettings = false }
-                                )
-                            }
-                            else -> {
-                                val tabIndex = route.removePrefix("tab_").toIntOrNull() ?: 0
-                                saveableStateHolder.SaveableStateProvider(tabIndex) {
-                                    when (tabIndex) {
-                                        0 -> HomeScreen(
-                                            isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { pindahTab(it) },
-                                            onOpenSettings = { showSettings = true }
-                                        )
-                                        1 -> JejakScreen(
-                                            isDarkTheme = useDarkTheme,
-                                            onOpenSettings = { showSettings = true },
-                                            onNavigateTab = { pindahTab(it) }
-                                        )
-                                        2 -> DzikirScreen(
-                                            isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { pindahTab(it) }
-                                        )
-                                        3 -> KiblatScreen(
-                                            isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { pindahTab(it) }
-                                        )
-                                        else -> HomeScreen(
-                                            isDarkTheme = useDarkTheme,
-                                            onNavigateTab = { pindahTab(it) },
-                                            onOpenSettings = { showSettings = true }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    val initialRoute = startDestination
+                    if (initialRoute != null) {
+                        JejakIbadahNavGraph(
+                            authViewModel = authViewModel,
+                            isDarkTheme = useDarkTheme,
+                            selectedThemeMode = themeMode,
+                            onThemeModeChange = simpanTema,
+                            onOnboardingCompleted = { selesai ->
+                                scope.launch { preferences.setOnboardingDone(selesai) }
+                            },
+                            onPersistTab = { tab ->
+                                scope.launch { preferences.setCurrentTab(tab) }
+                            },
+                            startDestination = initialRoute
+                        )
                     }
                 }
             }
