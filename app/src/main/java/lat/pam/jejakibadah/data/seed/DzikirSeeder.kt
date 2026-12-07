@@ -5,26 +5,13 @@ import lat.pam.jejakibadah.data.local.dao.JejakIbadahDao
 import lat.pam.jejakibadah.data.local.entity.DzikirEntity
 import org.json.JSONObject
 
-/**
- * KERANGKA — Memuat assets/dzikir_data.json → tabel dzikir Room (PDF modul 4).
- *
- * Pemilik tugas: Orang 3 (feat/kiblat-dzikir-kalender).
- *
- * Saat ini DzikirScreen.kt menampilkan 5 bacaan HARDLOCKED inline (L85-140)
- * dan folder assets/ tidak ada sama sekali. Setelah seeder ini berjalan,
- * layar membaca dari Room (DAO getDzikirByKategori / updateFavoritDzikir sudah tersedia).
- *
- * Jalankan sekali saat aplikasi dibuka (mis. dari DatabaseCallback milik Orang 2
- * — koordinasi dengannya) dengan mode insert-ignore agar bookmark pengguna tidak hilang.
- */
 object DzikirSeeder {
 
     const val PATH = "dzikir_data.json"
 
-    /** Skema JSON yang didukung (lihat assets/dzikir_data.json). */
     data class DzikirDto(
         val id: String,
-        val kategori: String,     // PAGI | PETANG | SETELAH_SALAT | DOA_HARIAN
+        val kategori: String,
         val judul: String,
         val arab: String,
         val latin: String,
@@ -33,13 +20,46 @@ object DzikirSeeder {
         val rujukan: String,
     )
 
-    /** Baca & parse berkas aset. */
     fun bacaDariAset(context: Context): List<DzikirDto> {
-        TODO("Orang 3: context.assets.open(PATH) → JSONObject → JSONArray → map ke DzikirDto")
+        val jsonString = context.assets.open(PATH).bufferedReader().use { it.readText() }
+        val rootObject = JSONObject(jsonString)
+        val arrayKeys = listOf("pagi", "petang", "setelah_salat", "doa_harian", "tasbih")
+        val hasil = mutableListOf<DzikirDto>()
+
+        for (key in arrayKeys) {
+            if (!rootObject.has(key)) continue
+            val jsonArray = rootObject.getJSONArray(key)
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                hasil.add(
+                    DzikirDto(
+                        id = obj.optString("id", "${key}_$i"),
+                        kategori = obj.optString("kategori", key.uppercase()),
+                        judul = obj.getString("judul"),
+                        arab = obj.optString("arab", ""),
+                        latin = obj.getString("latin"),
+                        terjemahan = obj.getString("terjemahan"),
+                        target = obj.optInt("target", 1),
+                        rujukan = obj.optString("rujukan", "")
+                    )
+                )
+            }
+        }
+        return hasil
     }
 
-    /** Simpan ke Room lewat dao.insertAllDzikir (OnConflictStrategy.IGNORE sudah disetel). */
     suspend fun seeder(dao: JejakIbadahDao, context: Context) {
-        TODO("Orang 3: dao.insertAllDzikir(bacaDariAset(context).map { ... DzikirEntity(...) })")
+        val entities = bacaDariAset(context).map { dto ->
+            DzikirEntity(
+                kategori = dto.kategori,
+                judul = dto.judul,
+                arab = dto.arab,
+                latin = dto.latin,
+                terjemahan = dto.terjemahan,
+                jumlahBaca = dto.target,
+                sumber = dto.rujukan
+            )
+        }
+        dao.insertAllDzikir(entities)
     }
 }

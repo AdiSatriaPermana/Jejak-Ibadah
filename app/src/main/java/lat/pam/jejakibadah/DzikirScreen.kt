@@ -48,19 +48,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.data.local.AppDatabase
+import lat.pam.jejakibadah.data.local.entity.DzikirEntity
+import lat.pam.jejakibadah.data.local.entity.TasbihHistoryEntity
+import lat.pam.jejakibadah.data.seed.DzikirSeeder
 import lat.pam.jejakibadah.ui.theme.*
-
-data class DzikirTemplateItem(
-    val id: Int,
-    val category: String,
-    val title: String,
-    val repeatCount: Int,
-    val repeatBadge: String,
-    val transliteration: String,
-    val translation: String,
-    val reference: String,
-    val isBookmarked: Boolean = false
-)
 
 @Composable
 fun DzikirScreen(
@@ -69,84 +63,50 @@ fun DzikirScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    val dao = remember { AppDatabase.getDatabase(context).jejakIbadahDao() }
+
+    // Seed bacaan dari assets/dzikir_data.json ke Room jika tabel masih kosong
+    LaunchedEffect(Unit) {
+        DzikirSeeder.seeder(dao, context)
+    }
 
     // Mode Segmented Switcher: 0 = Bacaan Dzikir, 1 = Tasbih Digital
     var selectedMode by remember { mutableIntStateOf(0) }
 
-    // Kategori Sub-tabs
-    val categories = listOf("Pagi", "Petang", "Setelah Salat", "Doa Harian")
-    var selectedCategory by remember { mutableStateOf("Pagi") }
+    // Kategori Sub-tabs & pemetaan ke kunci database
+    val categories = listOf(
+        "Pagi" to "PAGI",
+        "Petang" to "PETANG",
+        "Setelah Salat" to "SETELAH_SALAT",
+        "Doa Harian" to "DOA_HARIAN"
+    )
+    var selectedCategoryLabel by remember { mutableStateOf("Pagi") }
+    val selectedCategoryKey = categories.firstOrNull { it.first == selectedCategoryLabel }?.second ?: "PAGI"
+
+    // Ambil daftar bacaan dari Room secara reaktif
+    val dzikirList by dao.getDzikirByKategori(selectedCategoryKey).collectAsState(initial = emptyList())
 
     // Skala Ukuran Huruf (Aa button)
     var isLargeText by remember { mutableStateOf(false) }
     val bodyFontSize = if (isLargeText) 15.sp else 13.sp
 
-    // Data Template Bacaan Dzikir
-    var dzikirTemplates by remember {
-        mutableStateOf(
-            listOf(
-                DzikirTemplateItem(
-                    id = 1,
-                    category = "Pagi",
-                    title = "Sayyidul Istighfar",
-                    repeatCount = 1,
-                    repeatBadge = "Dibaca 1x",
-                    transliteration = "\"Allahumma anta rabbi la ilaha illa anta, khalaqtani wa ana 'abduka, wa ana 'ala 'ahdika wa wa'dika ma-statha'tu...\"",
-                    translation = "\"Ya Allah, Engkau adalah Tuhanku, tidak ada tuhan selain Engkau. Engkaulah yang menciptakanku dan aku adalah hamba-Mu...\"",
-                    reference = "HR. Bukhari no. 6306"
-                ),
-                DzikirTemplateItem(
-                    id = 2,
-                    category = "Pagi",
-                    title = "Dzikir Perlindungan Pagi",
-                    repeatCount = 3,
-                    repeatBadge = "Dibaca 3x",
-                    transliteration = "\"Bismillahilladzi la yadhurru ma'asmihi syai'un fil ardhi wa la fis sama'i wa huwas sami'ul 'alim.\"",
-                    translation = "\"Dengan menyebut nama Allah yang dengan sebab nama-Nya tidak ada sesuatu pun di bumi maupun di langit yang dapat membahayakan.\"",
-                    reference = "HR. Abu Dawud & Tirmidzi"
-                ),
-                DzikirTemplateItem(
-                    id = 3,
-                    category = "Petang",
-                    title = "Dzikir Petang Ketenteraman",
-                    repeatCount = 1,
-                    repeatBadge = "Dibaca 1x",
-                    transliteration = "\"Amsaina wa amsal mulku lillah, walhamdulillah, la ilaha illallahu wahdahu la syarika lah...\"",
-                    translation = "\"Kami telah memasuki waktu petang dan kerajaan hanya milik Allah, segala puji bagi Allah.\"",
-                    reference = "HR. Muslim no. 2723"
-                ),
-                DzikirTemplateItem(
-                    id = 4,
-                    category = "Setelah Salat",
-                    title = "Tasbih, Tahmid & Takbir",
-                    repeatCount = 33,
-                    repeatBadge = "Dibaca 33x",
-                    transliteration = "\"Subhanallah (33x), Alhamdulillah (33x), Allahu Akbar (33x).\"",
-                    translation = "\"Maha Suci Allah, Segala Puji bagi Allah, Allah Maha Besar.\"",
-                    reference = "HR. Muslim no. 597"
-                ),
-                DzikirTemplateItem(
-                    id = 5,
-                    category = "Doa Harian",
-                    title = "Doa Kebaikan Dunia & Akhirat",
-                    repeatCount = 1,
-                    repeatBadge = "Dibaca 1x",
-                    transliteration = "\"Rabbana atina fid-dunya hasanah wa fil-akhirati hasanah wa qina 'adzaban-nar.\"",
-                    translation = "\"Ya Tuhan kami, berilah kami kebaikan di dunia dan kebaikan di akhirat, serta lindungilah kami dari siksa neraka.\"",
-                    reference = "QS. Al-Baqarah: 201"
-                )
-            )
-        )
-    }
-
-    // State Tasbih Digital
+    // State Tasbih Digital + Sinkronisasi ke Room (TasbihHistoryEntity)
+    var tasbihKey by remember { mutableStateOf("tasbih_default") }
     var tasbihTitle by remember { mutableStateOf("Subhanallah wa bihamdihi") }
-    var tasbihCount by remember { mutableIntStateOf(24) }
+    var tasbihCount by remember { mutableIntStateOf(0) }
     var tasbihTarget by remember { mutableIntStateOf(33) } // 33, 99, atau 0 (∞)
     var hapticEnabled by remember { mutableStateOf(true) }
     var savedMessage by remember { mutableStateOf(false) }
 
-    val filteredTemplates = dzikirTemplates.filter { it.category == selectedCategory }
+    val savedTasbih by dao.getTasbih(tasbihKey).collectAsState(initial = null)
+    LaunchedEffect(savedTasbih) {
+        savedTasbih?.let { entity ->
+            tasbihCount = entity.jumlah
+            tasbihTarget = entity.target
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -197,7 +157,6 @@ fun DzikirScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Tombol Aa (Ubah Ukuran Teks)
                         Surface(
                             onClick = { isLargeText = !isLargeText },
                             shape = CircleShape,
@@ -215,7 +174,6 @@ fun DzikirScreen(
                             }
                         }
 
-                        // Tombol Toggle Haptic (Ikon Vektor Rounded)
                         Surface(
                             onClick = { hapticEnabled = !hapticEnabled },
                             shape = CircleShape,
@@ -287,7 +245,7 @@ fun DzikirScreen(
                 }
             }
 
-            // 3. Mode 0: Daftar Bacaan Dzikir
+            // 3. Mode 0: Daftar Bacaan Dzikir dari Room
             if (selectedMode == 0) {
                 item {
                     LazyRow(
@@ -295,16 +253,16 @@ fun DzikirScreen(
                         contentPadding = PaddingValues(end = 12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(categories) { category ->
-                            val isSelected = selectedCategory == category
+                        items(categories) { (label, _) ->
+                            val isSelected = selectedCategoryLabel == label
                             Surface(
-                                onClick = { selectedCategory = category },
+                                onClick = { selectedCategoryLabel = label },
                                 shape = CircleShape,
                                 color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.surface,
                                 border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
                                 Text(
-                                    text = category,
+                                    text = label,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -317,20 +275,28 @@ fun DzikirScreen(
                     }
                 }
 
-                items(filteredTemplates, key = { it.id }) { item ->
-                    DzikirTemplateCard(
+                items(dzikirList, key = { it.id }) { item ->
+                    DzikirEntityCard(
                         item = item,
                         bodyFontSize = bodyFontSize,
                         isDark = isDarkTheme,
                         onPracticeTasbih = {
-                            tasbihTitle = item.title
-                            tasbihTarget = if (item.repeatCount > 1) item.repeatCount else 33
+                            tasbihKey = "dzikir_${item.id}"
+                            tasbihTitle = item.judul
+                            tasbihTarget = if (item.jumlahBaca > 1) item.jumlahBaca else 33
                             tasbihCount = 0
                             savedMessage = false
                             selectedMode = 1
                         },
                         onShare = {
-                            val shareText = "${item.title} (${item.repeatBadge})\n\n${item.transliteration}\n\nArtinya: ${item.translation}\n(${item.reference})\n\n— Jejak Ibadah"
+                            val shareText = buildString {
+                                append("${item.judul} (Dibaca ${item.jumlahBaca}x)\n\n")
+                                if (item.arab.isNotBlank()) append("${item.arab}\n\n")
+                                append("${item.latin}\n\n")
+                                append("Artinya: ${item.terjemahan}\n")
+                                if (item.sumber.isNotBlank()) append("(${item.sumber})\n")
+                                append("\n— Jejak Ibadah")
+                            }
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, shareText)
@@ -338,14 +304,14 @@ fun DzikirScreen(
                             context.startActivity(Intent.createChooser(intent, "Bagikan Dzikir"))
                         },
                         onToggleBookmark = {
-                            dzikirTemplates = dzikirTemplates.map {
-                                if (it.id == item.id) it.copy(isBookmarked = !it.isBookmarked) else it
+                            scope.launch {
+                                dao.updateFavoritDzikir(item.id, !item.favorit)
                             }
                         }
                     )
                 }
             } else {
-                // 4. Mode 1: Tasbih Digital (Fokus Penuh & Interaktif)
+                // 4. Mode 1: Tasbih Digital (Tersimpan ke Room)
                 item {
                     DigitalTasbihCard(
                         title = tasbihTitle,
@@ -371,6 +337,16 @@ fun DzikirScreen(
                         onReset = {
                             tasbihCount = 0
                             savedMessage = false
+                            scope.launch {
+                                dao.upsertTasbih(
+                                    TasbihHistoryEntity(
+                                        id = savedTasbih?.id ?: 0,
+                                        dzikirKey = tasbihKey,
+                                        jumlah = 0,
+                                        target = tasbihTarget
+                                    )
+                                )
+                            }
                         },
                         onSelectTarget = { newTarget ->
                             tasbihTarget = newTarget
@@ -379,7 +355,21 @@ fun DzikirScreen(
                             }
                         },
                         onToggleHaptic = { hapticEnabled = !hapticEnabled },
-                        onSaveLog = { savedMessage = true }
+                        onSaveLog = {scope.launch {
+                            dao.upsertTasbih(
+                                TasbihHistoryEntity(
+                                    id = savedTasbih?.id ?: 0,
+                                    dzikirKey = tasbihKey,
+                                    jumlah = tasbihCount,
+                                    target = tasbihTarget
+                                )
+                            )
+                            savedMessage = true
+                            if (hapticEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                        }
                     )
                 }
             }
@@ -396,8 +386,8 @@ fun DzikirScreen(
 }
 
 @Composable
-private fun DzikirTemplateCard(
-    item: DzikirTemplateItem,
+private fun DzikirEntityCard(
+    item: DzikirEntity,
     bodyFontSize: TextUnit,
     isDark: Boolean,
     onPracticeTasbih: () -> Unit,
@@ -429,7 +419,7 @@ private fun DzikirTemplateCard(
                             .background(if (isDark) BrandCyan else BrandBlue)
                     )
                     Text(
-                        text = item.title,
+                        text = item.judul,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -450,7 +440,7 @@ private fun DzikirTemplateCard(
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = item.repeatBadge,
+                        text = "Dibaca ${item.jumlahBaca}x",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isDark) BrandCyan else BrandBlue,
@@ -460,10 +450,23 @@ private fun DzikirTemplateCard(
                 }
             }
 
+            if (item.arab.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = item.arab,
+                    fontSize = (bodyFontSize.value + 7).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = (bodyFontSize.value + 16).sp,
+                    textAlign = TextAlign.End,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = item.transliteration,
+                text = item.latin,
                 fontSize = bodyFontSize,
                 fontStyle = FontStyle.Italic,
                 fontWeight = FontWeight.Medium,
@@ -474,7 +477,7 @@ private fun DzikirTemplateCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = item.translation,
+                text = item.terjemahan,
                 fontSize = (bodyFontSize.value - 1).sp,
                 lineHeight = (bodyFontSize.value + 5).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -490,7 +493,7 @@ private fun DzikirTemplateCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = item.reference,
+                    text = item.sumber,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
@@ -515,10 +518,10 @@ private fun DzikirTemplateCard(
                         onClick = onShare
                     )
                     SmallCircleAction(
-                        icon = if (item.isBookmarked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        icon = if (item.favorit) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDesc = "Simpan",
                         isDark = isDark,
-                        tint = if (item.isBookmarked) BrandBlue else null,
+                        tint = if (item.favorit) BrandBlue else null,
                         onClick = onToggleBookmark
                     )
                 }
@@ -618,7 +621,6 @@ private fun DigitalTasbihCard(
                     )
                 }
 
-                // Target Selector Pills
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -653,7 +655,6 @@ private fun DigitalTasbihCard(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Lingkaran Hitung yang Lega & Memantul Halus saat Diketuk
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -801,7 +802,6 @@ private fun DigitalTasbihCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Control Action Buttons (Reset, Haptic, Simpan)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceAround,
