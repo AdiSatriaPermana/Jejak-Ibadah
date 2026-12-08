@@ -1,32 +1,183 @@
 package lat.pam.jejakibadah.service.alarm
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import lat.pam.jejakibadah.MainActivity
+import lat.pam.jejakibadah.R
+import lat.pam.jejakibadah.data.local.SalatPreferences
 
-/**
- * KERANGKA — Penerima alarm azan: menampilkan notifikasi + memutar audio azan (PDF modul 3).
- *
- * Pemilik tugas: Orang 1 (feat/backend-jadwal-salat-azan).
- *
- * Pendaftaran receiver SUDAH ditambahkan ke AndroidManifest.xml.
- * Yang perlu diimplementasikan:
- *  1. NotificationChannel + notifikasi (izin POST_NOTIFICATIONS sudah ada di manifest,
- *     tapi request runtime permission dilakukan dari UI).
- *  2. Mainkan R.raw.azan_subuh (Subuh) atau R.raw.azan_umum (selain Subuh)
- *     sesuai suara yang dipilih di PrayerSettingEntity.suara.
- *  3. Opsi mode azan: NOTIFIKASI_SAJA / DENGAN_AUDIO.
- *  4. Reschedule alarm berikutnya setelah azan selesai.
- */
 class AzanReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val waktuSalat = intent.getStringExtra(EXTRA_WAKTU_SALAT) ?: return
-        // TODO(Orang 1): bangun notifikasi + putar audio azan sesuai waktuSalat
-        TODO("Orang 1: implementasikan notifikasi & pemutaran audio azan ($waktuSalat)")
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            AzanAlarmScheduler(context).jadwalkanSemuaHarian()
+            return
+        }
+
+        if (intent.action == ACTION_STOP_AZAN) {
+            hentikanAudio()
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+            return
+        }
+
+        val waktuSalat = intent.getStringExtra(EXTRA_WAKTU_SALAT) ?: "MAGRIB"
+        val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
+        val modeNotifikasi = intent.getStringExtra(EXTRA_MODE_NOTIFIKASI) ?: "DENGAN_AUDIO"
+
+        tampilkanNotifikasi(context, waktuSalat, isTest)
+
+        if (modeNotifikasi != "NOTIFIKASI_SAJA" && modeNotifikasi != "SENYAP") {
+            val pilihanAudio = SalatPreferences(context).getAudioAzanSync()
+            putarAudioAzan(context, waktuSalat, pilihanAudio)
+        }
+
+        if (!isTest) {
+            AzanAlarmScheduler(context).jadwalkanSemuaHarian()
+        }
+    }
+
+    private fun tampilkanNotifikasi(context: Context, waktuSalat: String, isTest: Boolean) {
+        buatNotificationChannel(context)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val namaSalatFormatted = waktuSalat.lowercase().replaceFirstChar { it.uppercase() }
+        val judulNotif = if (isTest) {
+            "Tes Alarm Azan ($namaSalatFormatted)"
+        } else {
+            "Waktu Salat $namaSalatFormatted Telah Tiba"
+        }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            100,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(context, AzanReceiver::class.java).apply {
+            action = ACTION_STOP_AZAN
+        }
+        val stopPendingIntent = PendingIntent.getBroadcast(
+            context,
+            101,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(judulNotif)
+            .setContentText("Hayya 'alas-salah — Mari dirikan salat $namaSalatFormatted tepat waktu.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(contentPendingIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Hentikan Azan", stopPendingIntent)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun buatNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Pengingat Azan & Jadwal Salat",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifikasi dan suara azan saat masuk waktu salat"
+                enableVibration(true)
+            }
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
     }
 
     companion object {
         const val EXTRA_WAKTU_SALAT = "extra_waktu_salat"
+        const val EXTRA_MODE_NOTIFIKASI = "extra_mode_notifikasi"
+        const val EXTRA_IS_TEST = "extra_is_test"
+        const val ACTION_AZAN_ALARM = "lat.pam.jejakibadah.ACTION_AZAN_ALARM"
+        const val ACTION_STOP_AZAN = "lat.pam.jejakibadah.ACTION_STOP_AZAN"
+        private const val CHANNEL_ID = "channel_azan_salat"
+        private const val NOTIFICATION_ID = 2026
+
+        private var mediaPlayer: MediaPlayer? = null
+
+        fun putarAudioAzan(context: Context, waktuSalat: String, pilihanResName: String) {
+            try {
+                hentikanAudio()
+                val kandidatFile = buildList {
+                    if (waktuSalat.uppercase() == "SUBUH") {
+                        add("azan_subuh")
+                    }
+                    add(pilihanResName)
+                    add("azan_makkah")
+                    add("azan_umum")
+                }
+
+                val resId = kandidatFile
+                    .map { name -> context.resources.getIdentifier(name, "raw", context.packageName) }
+                    .firstOrNull { id -> id != 0 } ?: 0
+
+                mediaPlayer = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    if (resId != 0) {
+                        val afd = context.resources.openRawResourceFd(resId) ?: return
+                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                        afd.close()
+                    } else {
+                        val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        setDataSource(context, fallbackUri)
+                    }
+                    setOnCompletionListener { hentikanAudio() }
+                    prepare()
+                    start()
+                }
+            } catch (_: Exception) {
+                hentikanAudio()
+            }
+        }
+
+        fun hentikanAudio() {
+            try {
+                mediaPlayer?.let {
+                    if (it.isPlaying) it.stop()
+                    it.release()
+                }
+            } catch (_: Exception) {
+            } finally {
+                mediaPlayer = null
+            }
+        }
     }
 }
