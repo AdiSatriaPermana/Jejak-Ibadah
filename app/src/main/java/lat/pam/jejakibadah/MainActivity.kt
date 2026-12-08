@@ -1,11 +1,15 @@
 package lat.pam.jejakibadah
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,11 +28,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.service.alarm.AzanAlarmScheduler
+import lat.pam.jejakibadah.service.location.LocationTracker
 import lat.pam.jejakibadah.ui.theme.JejakIbadahTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +46,35 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            val context = LocalContext.current
+            val coroutineScope = rememberCoroutineScope()
+            val locationTracker = remember { LocationTracker(context) }
+            val azanScheduler = remember { AzanAlarmScheduler(context) }
+
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                coroutineScope.launch {
+                    locationTracker.ambilLokasiTerakhir()
+                    azanScheduler.jadwalkanSemuaHarian()
+                }
+            }
+
+            // Minta izin GPS & Notifikasi + jadwalkan alarm harian saat aplikasi dibuka
+            LaunchedEffect(Unit) {
+                val permissionsToRequest = buildList {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }.toTypedArray()
+
+                permissionLauncher.launch(permissionsToRequest)
+                locationTracker.ambilLokasiTerakhir()
+                azanScheduler.jadwalkanSemuaHarian()
+            }
+
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.uiState.collectAsState()
 
