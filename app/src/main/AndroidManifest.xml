@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- KERANGKA Orang 1 (feat/backend-jadwal-salat-azan): izin jadwal salat, GPS & azan -->
+    <!-- Izin jadwal salat, GPS & azan -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -37,10 +37,16 @@
             </intent-filter>
         </activity>
 
-        <!-- KERANGKA Orang 1: penerima alarm azan (isi logika di AzanReceiver.kt) -->
+        <!-- Penerima alarm azan & penjadwalan ulang pasca-reboot -->
         <receiver
             android:name=".service.alarm.AzanReceiver"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="lat.pam.jejakibadah.ACTION_AZAN_ALARM" />
+                <action android:name="lat.pam.jejakibadah.ACTION_STOP_AZAN" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Bagikan berkas CSV ekspor (SettingsScreen → CsvExporter) — Orang 2, Fase 8 -->
         <provider

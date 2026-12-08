@@ -49,6 +49,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.data.local.SalatPreferences
+import lat.pam.jejakibadah.domain.PrayerTimeCalculator
 import lat.pam.jejakibadah.domain.StreakCalculator
 import lat.pam.jejakibadah.ui.theme.*
 
@@ -145,29 +147,61 @@ fun HomeScreen(
     onNavigateTab: (Int) -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val salatPrefs = remember { SalatPreferences(context) }
+
+    // Observasi kota, koordinat, metode & ihtiyati secara reaktif dari SalatPreferences
+    val cityName by salatPrefs.namaKota.collectAsState()
+    val latitude by salatPrefs.latitude.collectAsState()
+    val longitude by salatPrefs.longitude.collectAsState()
+    val metodeSalat by salatPrefs.metodeSalat.collectAsState()
+    val ihtiyatiMenit by salatPrefs.ihtiyatiMenit.collectAsState()
+
+    val metodeLabel = when (metodeSalat) {
+        "MWL" -> "MWL"
+        "UMM_AL_QURA" -> "Umm al-Qura"
+        else -> "Kemenag RI"
+    }
+
+    // Hitung jadwal salat harian secara dinamis dengan adhan2
+    val jadwalHarian = remember(latitude, longitude, metodeSalat, ihtiyatiMenit) {
+        PrayerTimeCalculator.hitungJadwal(
+            latitude = latitude,
+            longitude = longitude,
+            metodeSalat = metodeSalat,
+            ihtiyatiMenit = ihtiyatiMenit
+        )
+    }
+
     // Tanggal Masehi hari ini otomatis
     val todayDateText = remember {
-        val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("id", "ID"))
+        val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
         "12 Jumadil Awal 1448 H • ${LocalDate.now().format(formatter)}"
     }
 
-    // Hitung mundur berdetak setiap 1 detik di Hero Card
-    var remainingSeconds by remember { mutableIntStateOf(5050) } // 01:24:10
+    // Hitung mundur real-time menuju salat berikutnya dari jadwalHarian
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
-        while (remainingSeconds > 0) {
+        while (true) {
             delay(1000L)
-            remainingSeconds -= 1
+            nowMillis = System.currentTimeMillis()
         }
     }
-    val formattedCountdown = remember(remainingSeconds) {
-        val h = remainingSeconds / 3600
-        val m = (remainingSeconds % 3600) / 60
-        val s = remainingSeconds % 60
+
+    val (nextCalculatedPrayerName, remainingMillis) = remember(jadwalHarian, nowMillis) {
+        PrayerTimeCalculator.salatBerikutnya(jadwalHarian, nowMillis)
+    }
+
+    val formattedCountdown = remember(remainingMillis) {
+        val totalSeconds = (remainingMillis / 1000L).coerceAtLeast(0L)
+        val h = totalSeconds / 3600
+        val m = (totalSeconds % 3600) / 60
+        val s = totalSeconds % 60
         String.format(Locale.US, "-%02d:%02d:%02d", h, m, s)
     }
 
     // --- Data ibadah NYATA dari Room (Fase 6 — Orang 2) ---
-    val context = LocalContext.current
+    // `context` sudah dideklarasi di atas (dipakai juga oleh SalatPreferences).
     val repository = remember {
         (context.applicationContext as JejakIbadahApplication).ibadahRepository
     }
@@ -182,9 +216,19 @@ fun HomeScreen(
     var tilawahSubtitle by rememberSaveable { mutableStateOf<String?>(null) }
 
     val ibadahList: List<DailyIbadahItem> =
-        remember(jenisAktif, logsHariIni, semuaLogs, tilawahSubtitle) {
+        remember(jenisAktif, logsHariIni, semuaLogs, tilawahSubtitle, jadwalHarian) {
             URUTAN_CHECKLIST.mapNotNull { kode ->
-                val tampilan = tampilanIbadah(kode) ?: return@mapNotNull null
+                val tampilanDasar = tampilanIbadah(kode) ?: return@mapNotNull null
+                // Jam tampilan checklist ikut jadwal dinamis (GPS + metode — Orang 1).
+                val jamDinamis = when (kode) {
+                    "SALAT_SUBUH" -> jadwalHarian.subuh
+                    "SALAT_ZUHUR" -> jadwalHarian.zuhur
+                    "SALAT_ASAR" -> jadwalHarian.asar
+                    else -> null
+                }
+                val tampilan = if (jamDinamis != null) {
+                    tampilanDasar.copy(waktu = jamDinamis)
+                } else tampilanDasar
                 val type = jenisAktif.firstOrNull { it.kode == kode } ?: return@mapNotNull null
                 val log = logsHariIni.firstOrNull { it.typeId == type.id }
                 val status = log?.status ?: "BELUM"
@@ -214,20 +258,19 @@ fun HomeScreen(
         .toSet()
 
     val baseSchedule = listOf(
-        "Subuh" to "04:08",
-        "Zuhur" to "11:44",
-        "Asar" to "15:12",
-        "Magrib" to "17:52",
-        "Isya" to "19:04"
+        "Subuh" to jadwalHarian.subuh,
+        "Zuhur" to jadwalHarian.zuhur,
+        "Asar" to jadwalHarian.asar,
+        "Magrib" to jadwalHarian.magrib,
+        "Isya" to jadwalHarian.isya
     )
-    val nextUnfinishedPrayer = baseSchedule.firstOrNull { it.first !in completedPrayers }?.first
 
     val prayerSlots = baseSchedule.map { (name, time) ->
         PrayerSlot(
             name = name,
             time = time,
             isDone = name in completedPrayers,
-            isNext = name == nextUnfinishedPrayer
+            isNext = name == nextCalculatedPrayerName
         )
     }
 
@@ -271,7 +314,7 @@ fun HomeScreen(
             // 1. Top Bar
             item {
                 DashboardTopBar(
-                    city = "Bandung, ID",
+                    city = cityName,
                     dateText = todayDateText,
                     isDark = isDarkTheme,
                     onSettingsClick = onOpenSettings
@@ -283,10 +326,12 @@ fun HomeScreen(
                 val nextSlot = prayerSlots.firstOrNull { it.isNext }
                 NextPrayerHeroCard(
                     isDark = isDarkTheme,
-                    nextPrayerName = nextSlot?.name ?: "Subuh",
-                    nextPrayerTime = nextSlot?.time ?: "04:08",
+                    nextPrayerName = nextSlot?.name ?: nextCalculatedPrayerName,
+                    nextPrayerTime = nextSlot?.time ?: jadwalHarian.subuh,
                     countdownText = formattedCountdown,
-                    allDoneToday = nextSlot == null,
+                    methodLabel = metodeLabel,
+                    zuhurTimeText = jadwalHarian.zuhur,
+                    allDoneToday = completedPrayers.size >= 5,
                     onOpenQibla = { onNavigateTab(3) }
                 )
             }
@@ -295,6 +340,8 @@ fun HomeScreen(
             item {
                 PrayerTimesStrip(
                     prayers = prayerSlots,
+                    imsakTime = jadwalHarian.imsak,
+                    duhaTime = jadwalHarian.duha,
                     isDark = isDarkTheme,
                     onPrayerClick = { name ->
                         ibadahList.firstOrNull { it.prayerKey == name }?.let { salat ->
@@ -733,6 +780,8 @@ private fun NextPrayerHeroCard(
     nextPrayerName: String,
     nextPrayerTime: String,
     countdownText: String,
+    methodLabel: String,
+    zuhurTimeText: String,
     allDoneToday: Boolean,
     onOpenQibla: () -> Unit
 ) {
@@ -833,7 +882,7 @@ private fun NextPrayerHeroCard(
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Kemenag RI",
+                        text = methodLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White.copy(alpha = 0.92f)
@@ -889,7 +938,7 @@ private fun NextPrayerHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Zuhur 11:44",
+                    text = "Zuhur $zuhurTimeText",
                     fontSize = 10.sp,
                     color = Color.White.copy(alpha = 0.8f)
                 )
@@ -906,6 +955,8 @@ private fun NextPrayerHeroCard(
 @Composable
 private fun PrayerTimesStrip(
     prayers: List<PrayerSlot>,
+    imsakTime: String,
+    duhaTime: String,
     isDark: Boolean,
     onPrayerClick: (String) -> Unit = {}
 ) {
@@ -933,7 +984,7 @@ private fun PrayerTimesStrip(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "03:58",
+                    text = imsakTime,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -956,7 +1007,7 @@ private fun PrayerTimesStrip(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "05:52",
+                    text = duhaTime,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground

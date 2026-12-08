@@ -44,6 +44,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import lat.pam.jejakibadah.data.local.SalatPreferences
+import lat.pam.jejakibadah.service.alarm.AzanAlarmScheduler
+import lat.pam.jejakibadah.service.alarm.AzanReceiver
+import lat.pam.jejakibadah.service.location.LocationTracker
 import lat.pam.jejakibadah.util.CsvExporter
 import lat.pam.jejakibadah.ui.theme.*
 
@@ -57,6 +61,12 @@ fun SettingsScreen(
     onLogout: () -> Unit = {},
     onNavigateBack: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val salatPrefs = remember { SalatPreferences(context) }
+    val locationTracker = remember { LocationTracker(context) }
+    val azanScheduler = remember { AzanAlarmScheduler(context) }
+
     val isDark = when (selectedThemeMode) {
         0 -> false
         1 -> true
@@ -64,7 +74,7 @@ fun SettingsScreen(
     }
 
     // --- Data NYATA dari Room (Fase 8 — Orang 2) ---
-    val context = LocalContext.current
+    // `context` sudah dideklarasi di atas.
     val repository = remember {
         (context.applicationContext as JejakIbadahApplication).ibadahRepository
     }
@@ -82,16 +92,37 @@ fun SettingsScreen(
         ?: userEmailSesi.takeIf { it.isNotBlank() }
     val isSignedIn = emailAkun != null || isLoggedInSesi
 
-    // State Interaktif Pengaturan
-    var selectedCity by remember { mutableStateOf("Bandung, Jawa Barat") }
+    // State Interaktif tersambung langsung ke SalatPreferences
+    val selectedCity by salatPrefs.namaKota.collectAsState()
+    val metodeCode by salatPrefs.metodeSalat.collectAsState()
+    val ihtiyatiMinutes by salatPrefs.ihtiyatiMenit.collectAsState()
+    val sunnahFastingReminder by salatPrefs.pengingatPuasa.collectAsState()
+    val selectedAzanAudio by salatPrefs.audioAzan.collectAsState()
+
     var gpsAuto by remember { mutableStateOf(true) }
-    var calculationMethod by remember { mutableStateOf("Kemenag RI") }
-    var ihtiyatiMinutes by remember { mutableIntStateOf(2) }
     var azanMode by remember { mutableStateOf("Azan Penuh") }
     var hijriCorrection by remember { mutableIntStateOf(0) }
-    var sunnahFastingReminder by remember { mutableStateOf(true) }
+
+    val calculationMethodLabel = when (metodeCode) {
+        "MWL" -> "MWL (Rabithah)"
+        "UMM_AL_QURA" -> "Umm al-Qura"
+        else -> "Kemenag RI"
+    }
+
+    val daftarAudioAzan = remember {
+        listOf(
+            Triple("azan_makkah", "Makkah Al-Mukarramah", "Masjidil Haram • Syekh Ali Mulla"),
+            Triple("azan_madinah", "Madinah Al-Munawwarah", "Masjid Nabawi • Syekh Essam Bukhari"),
+            Triple("azan_mishary", "Mishary Rashid Alafasy", "Kuwait • Irama Hijaz Lembut"),
+            Triple("azan_subuh", "Azan Subuh (At-Tathwib)", "Lafaz Ash-shalatu khairum minan-naum")
+        )
+    }
+
+    val labelAudioAktif = daftarAudioAzan.firstOrNull { it.first == selectedAzanAudio }?.second
+        ?: "Makkah Al-Mukarramah"
 
     // State BottomSheet Konfirmasi & Info
+    var showAzanPickerSheet by remember { mutableStateOf(false) }
     var showResetSheet by remember { mutableStateOf(false) }
     var showAntiDelaySheet by remember { mutableStateOf(false) }
     var showLogoutSheet by remember { mutableStateOf(false) }
@@ -154,7 +185,6 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Badge Versi v1.0.0
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -347,7 +377,21 @@ fun SettingsScreen(
                             iconBorder = iconContainerBorder,
                             onClick = {
                                 gpsAuto = !gpsAuto
-                                selectedCity = if (gpsAuto) "Bandung, Jawa Barat" else "Jakarta Pusat, DKI"
+                                if (gpsAuto) {
+                                    coroutineScope.launch {
+                                        val loc = locationTracker.ambilLokasiTerakhir()
+                                        azanScheduler.jadwalkanSemuaHarian()
+                                        statusToastMessage = if (loc != null) {
+                                            "Lokasi GPS diperbarui & alarm azan dijadwalkan ulang"
+                                        } else {
+                                            "Menggunakan lokasi tersimpan terakhir"
+                                        }
+                                    }
+                                } else {
+                                    salatPrefs.simpanLokasi("Jakarta Pusat, ID", -6.1862, 106.8341)
+                                    azanScheduler.jadwalkanSemuaHarian()
+                                    statusToastMessage = "Lokasi diubah ke Jakarta Pusat, ID"
+                                }
                             }
                         )
 
@@ -357,23 +401,26 @@ fun SettingsScreen(
                             icon = Icons.Rounded.Settings,
                             title = "Metode Perhitungan",
                             subtitle = null,
-                            badgeText = calculationMethod,
+                            badgeText = calculationMethodLabel,
                             isPillBadge = false,
                             isDark = isDark,
                             iconBg = iconContainerBg,
                             iconBorder = iconContainerBorder,
                             onClick = {
-                                calculationMethod = when (calculationMethod) {
-                                    "Kemenag RI" -> "MWL (Rabithah)"
-                                    "MWL (Rabithah)" -> "Umm al-Qura"
-                                    else -> "Kemenag RI"
+                                val nextCode = when (metodeCode) {
+                                    "KEMENAG_RI" -> "MWL"
+                                    "MWL" -> "UMM_AL_QURA"
+                                    else -> "KEMENAG_RI"
                                 }
+                                salatPrefs.simpanMetode(nextCode)
+                                azanScheduler.jadwalkanSemuaHarian()
+                                statusToastMessage = "Metode diperbarui & alarm dijadwalkan ulang"
                             }
                         )
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-                        // Koreksi Ihtiyati (+2 Menit stepper dengan ikon vektor)
+                        // Koreksi Ihtiyati (+2 Menit stepper)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -419,7 +466,12 @@ fun SettingsScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .size(16.dp)
-                                        .clickable { if (ihtiyatiMinutes > 0) ihtiyatiMinutes-- }
+                                        .clickable {
+                                            if (ihtiyatiMinutes > 0) {
+                                                salatPrefs.simpanIhtiyati(ihtiyatiMinutes - 1)
+                                                azanScheduler.jadwalkanSemuaHarian()
+                                            }
+                                        }
                                 )
                                 Text(
                                     text = "+$ihtiyatiMinutes Menit",
@@ -435,7 +487,12 @@ fun SettingsScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .size(16.dp)
-                                        .clickable { if (ihtiyatiMinutes < 5) ihtiyatiMinutes++ }
+                                        .clickable {
+                                            if (ihtiyatiMinutes < 5) {
+                                                salatPrefs.simpanIhtiyati(ihtiyatiMinutes + 1)
+                                                azanScheduler.jadwalkanSemuaHarian()
+                                            }
+                                        }
                                 )
                             }
                         }
@@ -444,7 +501,7 @@ fun SettingsScreen(
 
                         SettingsNavigationRow(
                             icon = Icons.Rounded.Notifications,
-                            title = "Suara & Mode Azan",
+                            title = "Mode Notifikasi Azan",
                             subtitle = "Subuh, Zuhur, Asar, Magrib, Isya",
                             badgeText = azanMode,
                             isPillBadge = false,
@@ -457,8 +514,74 @@ fun SettingsScreen(
                                     "Takbir Singkat" -> "Getar Saja"
                                     else -> "Azan Penuh"
                                 }
+                                azanScheduler.jadwalkanSemuaHarian()
+                                statusToastMessage = "Mode azan diubah ke $azanMode"
                             }
                         )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                        // Pilihan Variasi Suara Muadzin
+                        SettingsNavigationRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Pilihan Suara Muadzin",
+                            subtitle = "Pilih lantunan azan sesuai selera",
+                            badgeText = labelAudioAktif,
+                            isPillBadge = true,
+                            isDark = isDark,
+                            iconBg = iconContainerBg,
+                            iconBorder = iconContainerBorder,
+                            onClick = { showAzanPickerSheet = true }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                        // Tombol Tes Bunyi & Notifikasi Azan
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
+                                    val testIntent = Intent(context, AzanReceiver::class.java).apply {
+                                        action = AzanReceiver.ACTION_AZAN_ALARM
+                                        putExtra(AzanReceiver.EXTRA_WAKTU_SALAT, "MAGRIB")
+                                        putExtra(AzanReceiver.EXTRA_IS_TEST, true)
+                                    }
+                                    context.sendBroadcast(testIntent)
+                                    statusToastMessage = "Menguji notifikasi & suara: $labelAudioAktif"
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Text(
+                                    text = "Tes Bunyi & Notifikasi Azan",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    AzanReceiver.hentikanAudio()
+                                    statusToastMessage = "Audio azan dihentikan."
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Text(
+                                    text = "Stop",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
@@ -723,7 +846,7 @@ fun SettingsScreen(
 
                             Switch(
                                 checked = sunnahFastingReminder,
-                                onCheckedChange = { sunnahFastingReminder = it },
+                                onCheckedChange = { salatPrefs.simpanPengingatPuasa(it) },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = BrandBlue
@@ -937,7 +1060,7 @@ fun SettingsScreen(
                 }
 
                 // =========================================================
-                // FOOTER PRIVACY GUARANTEE (Ikon Vektor Lock)
+                // FOOTER PRIVACY GUARANTEE
                 // =========================================================
                 item {
                     Column(
@@ -975,6 +1098,111 @@ fun SettingsScreen(
                             textAlign = TextAlign.Center
                         )
                     }
+                }
+            }
+        }
+    }
+
+    // BottomSheet Pemilih Audio Azan Sesuai Selera User
+    if (showAzanPickerSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                AzanReceiver.hentikanAudio()
+                showAzanPickerSheet = false
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Pilih Suara Muadzin",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Ketuk untuk memilih atau tekan Pratinjau untuk mendengar suara:",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                daftarAudioAzan.forEach { (resName, title, desc) ->
+                    val isSelected = selectedAzanAudio == resName
+                    Surface(
+                        onClick = {
+                            salatPrefs.simpanAudioAzan(resName)
+                            statusToastMessage = "Suara azan diatur ke $title"
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) BrandBlue.copy(alpha = 0.1f) else MaterialTheme.colorScheme.background,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = title,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) activeAccent else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = desc,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    salatPrefs.simpanAudioAzan(resName)
+                                    AzanReceiver.putarAudioAzan(
+                                        context = context,
+                                        waktuSalat = if (resName == "azan_subuh") "SUBUH" else "MAGRIB",
+                                        pilihanResName = resName
+                                    )
+                                },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text(
+                                    text = "Pratinjau",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        AzanReceiver.hentikanAudio()
+                        showAzanPickerSheet = false
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text("Selesai", fontWeight = FontWeight.Bold)
                 }
             }
         }
