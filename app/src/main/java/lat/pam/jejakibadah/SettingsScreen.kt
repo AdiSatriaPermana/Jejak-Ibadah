@@ -94,7 +94,8 @@ fun SettingsScreen(
 
     var gpsAuto by remember { mutableStateOf(true) }
     var azanMode by remember { mutableStateOf("Azan Penuh") }
-    var hijriCorrection by remember { mutableIntStateOf(0) }
+    // Koreksi Hijriah disimpan di DataStore (bukan state lokal) supaya KiblatScreen ikut terpengaruh
+    val hijriCorrection by preferences.hijriCorrection.collectAsState(initial = 0)
 
     val calculationMethodLabel = when (metodeCode) {
         "MWL" -> "MWL (Rabithah)"
@@ -607,7 +608,9 @@ fun SettingsScreen(
                             onThemeModeChange(modeIndex)
                         },
                         hijriCorrection = hijriCorrection,
-                        onHijriCorrectionChange = { hijriCorrection = it },
+                        onHijriCorrectionChange = { days ->
+                            scope.launch { preferences.setHijriCorrection(days) }
+                        },
                         sunnahFastingReminder = sunnahFastingReminder,
                         onSunnahFastingReminderChange = { salatPrefs.simpanPengingatPuasa(it) }
                     )

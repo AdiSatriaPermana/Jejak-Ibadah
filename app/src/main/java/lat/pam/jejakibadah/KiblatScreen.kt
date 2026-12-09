@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,7 +146,7 @@ fun KiblatScreen(
     }
 
     val weekHijriCells = remember(weekStrip) {
-        val localeId = Locale("id", "ID")
+        val localeId = Locale.forLanguageTag("id-ID")
         weekStrip.map { (gregorian, hijri) ->
             val dayName = gregorian.dayOfWeek.getDisplayName(TextStyle.SHORT, localeId)
             val isImportantDay = (hijri.month == 1 && hijri.day == 1) ||
@@ -177,7 +177,7 @@ fun KiblatScreen(
     }
 
     val gregorianSubtitle = remember(weekStrip) {
-        val localeId = Locale("id", "ID")
+        val localeId = Locale.forLanguageTag("id-ID")
         val first = weekStrip.first().first
         val last = weekStrip.last().first
         val m1 = first.month.getDisplayName(TextStyle.FULL, localeId)
@@ -483,7 +483,7 @@ private fun QiblaCompassCard(
     val innerRingColor = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFCBD5E1).copy(alpha = 0.7f)
 
     val formattedDistance = remember(distanceKm) {
-        String.format(Locale("id", "ID"), "%,d km", distanceKm)
+        String.format(Locale.forLanguageTag("id-ID"), "%,d km", distanceKm)
     }
     val formattedCoords = remember(lat, lon) {
         val latDir = if (lat < 0) "S" else "N"
@@ -785,7 +785,7 @@ private fun QiblaCompassCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.Rounded.VolumeOff,
+                            imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = null,
                             tint = if (hapticEnabled) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)

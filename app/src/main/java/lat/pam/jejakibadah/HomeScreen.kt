@@ -17,7 +17,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -102,7 +102,7 @@ private fun tampilanIbadah(kode: String): TampilanIbadah? = when (kode) {
     "SALAT_ZUHUR" -> TampilanIbadah("Zuhur", "11:44", null, "", Icons.Rounded.WbSunny, AmberLight, IbadahCategory.SALAT)
     "SALAT_ASAR" -> TampilanIbadah("Asar", "15:12", null, "", Icons.Rounded.Schedule, BrandBlue, IbadahCategory.SALAT)
     "DZIKIR_PAGI" -> TampilanIbadah(null, "", "Al-Ma'tsurat", "Dzikir Pagi", Icons.Rounded.AutoAwesome, Color(0xFF0D9488), IbadahCategory.DZIKIR)
-    "TILAWAH" -> TampilanIbadah(null, "", null, "Juz 14 • Hal 270", Icons.Rounded.MenuBook, Color(0xFF4F46E5), IbadahCategory.TILAWAH)
+    "TILAWAH" -> TampilanIbadah(null, "", null, "Juz 14 • Hal 270", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF4F46E5), IbadahCategory.TILAWAH)
     else -> null
 }
 

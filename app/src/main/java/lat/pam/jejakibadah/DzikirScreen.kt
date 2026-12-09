@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -186,7 +186,7 @@ fun DzikirScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.Rounded.VolumeOff,
+                                    imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
                                     contentDescription = "Getar Haptic",
                                     tint = if (hapticEnabled) (if (isDarkTheme) BrandCyan else BrandBlue) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -770,7 +770,7 @@ private fun DigitalTasbihCard(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = if (savedMessage) Icons.Rounded.CheckCircle else if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.Rounded.VolumeOff,
+                        imageVector = if (savedMessage) Icons.Rounded.CheckCircle else if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
                         contentDescription = null,
                         tint = if (savedMessage) {
                             if (isDark) EmeraldDark else EmeraldLight
@@ -837,7 +837,7 @@ private fun DigitalTasbihCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.Rounded.VolumeOff,
+                        imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
                         contentDescription = null,
                         tint = if (hapticEnabled) (if (isDark) BrandCyan else BrandBlue) else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(15.dp)
