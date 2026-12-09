@@ -9,7 +9,13 @@ import javax.crypto.spec.PBEKeySpec
 object Security {
 
     const val ALGORITHM = "PBKDF2WithHmacSHA256"
-    const val ITERATIONS = 120_000
+
+    /**
+     * Naik dari 120_000 (fix keamanan S6, rekomendasi OWASP untuk PBKDF2-HMAC-SHA256).
+     * Hash lama tetap valid — iterasi ikut tersimpan di string hash — dan otomatis
+     * di-hash ulang saat login sukses (lihat [needsIterationUpgrade]).
+     */
+    const val ITERATIONS = 600_000
     const val SALT_BYTES = 16
     private const val KEY_LENGTH = 256
     private const val PREFIX = "pbkdf2"
@@ -66,6 +72,18 @@ object Security {
     }
 
     fun isLegacyHash(storedHash: String): Boolean = !storedHash.startsWith("$PREFIX$")
+
+    /**
+     * True bila hash PBKDF2 tersimpan memakai iterasi lebih rendah dari standar
+     * sekarang [ITERATIONS] → perlu di-hash ulang otomatis saat login sukses (S6).
+     */
+    fun needsIterationUpgrade(storedHash: String): Boolean {
+        if (!storedHash.startsWith("$PREFIX$")) return false
+        val parts = storedHash.split("$")
+        if (parts.size != 4) return false
+        val iterations = parts[1].toIntOrNull() ?: return false
+        return iterations < ITERATIONS
+    }
 
     private fun pbkdf2(
         password: CharArray,

@@ -457,7 +457,12 @@ fun LoginScreen(
                                     password = it
                                     authViewModel.clearError()
                                 },
-                                placeholder = { Text("Minimal 6 karakter", fontSize = 13.sp) },
+                                placeholder = {
+                                    Text(
+                                        text = if (authTab == 1) "Minimal 8 karakter" else "Masukkan kata sandi",
+                                        fontSize = 13.sp
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
@@ -672,7 +677,7 @@ fun LoginScreen(
                         OutlinedTextField(
                             value = newResetPassword,
                             onValueChange = { newResetPassword = it },
-                            label = { Text("Kata Sandi Baru (min. 6 karakter)") },
+                            label = { Text("Kata Sandi Baru (min. 8 karakter)") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),

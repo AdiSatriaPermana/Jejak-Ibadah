@@ -3,11 +3,13 @@ package lat.pam.jejakibadah
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import lat.pam.jejakibadah.data.local.TursoClient
 import lat.pam.jejakibadah.data.local.TursoUserDto
 import lat.pam.jejakibadah.util.Security
@@ -56,8 +58,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(errorMessage = "Format alamat email tidak valid.")
             return
         }
-        if (password.length < 6) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Kata sandi minimal 6 karakter.")
+        if (password.length < 8) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Kata sandi minimal 8 karakter.")
             return
         }
 
@@ -81,7 +83,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val hash = Security.hashPassword(password, Security.generateSalt())
+            // PBKDF2 600k iterasi di thread IO — terlalu berat untuk UI thread (S6).
+            val hash = withContext(Dispatchers.IO) {
+                Security.hashPassword(password, Security.generateSalt())
+            }
             val result = TursoClient.pushUserToTurso(cleanName, cleanEmail, hash)
             result.fold(
                 onSuccess = { inserted ->
@@ -125,6 +130,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(errorMessage = "Masukkan alamat email yang valid.")
             return
         }
+        // Batas 6 tetap untuk MASUK — akun lama boleh punya sandi 6 karakter.
+        // Syarat min 8 hanya untuk sandi BARU (register/reset) — fix keamanan S6.
         if (password.length < 6) {
             _uiState.value = _uiState.value.copy(errorMessage = "Kata sandi minimal 6 karakter.")
             return
@@ -135,11 +142,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             val result = TursoClient.fetchUserAuthByEmail(cleanEmail)
             result.fold(
                 onSuccess = { authPair ->
-                    if (authPair != null && Security.verifyPassword(password, authPair.second)) {
+                    // Verifikasi PBKDF2 di thread IO — 600k iterasi terlalu berat untuk UI (S6).
+                    val hashTersimpan = authPair?.second
+                    val sandiBenar = hashTersimpan != null && withContext(Dispatchers.IO) {
+                        Security.verifyPassword(password, hashTersimpan)
+                    }
+                    if (authPair != null && sandiBenar) {
                         val (user, storedHash) = authPair
-                        // Migrasi otomatis hash lama (SHA-256) ke PBKDF2 bersalt saat login sukses
-                        if (Security.isLegacyHash(storedHash)) {
-                            val upgradedHash = Security.hashPassword(password, Security.generateSalt())
+                        // Migrasi hash lama saat login sukses: SHA-256 → PBKDF2,
+                        // atau PBKDF2 iterasi lama → standar baru 600k (S6).
+                        if (Security.isLegacyHash(storedHash) || Security.needsIterationUpgrade(storedHash)) {
+                            val upgradedHash = withContext(Dispatchers.IO) {
+                                Security.hashPassword(password, Security.generateSalt())
+                            }
                             TursoClient.updatePasswordInTurso(cleanEmail, upgradedHash)
                         }
 
@@ -191,8 +206,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(errorMessage = "Masukkan alamat email yang valid.")
             return
         }
-        if (newPassword.length < 6) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Kata sandi baru minimal 6 karakter.")
+        if (newPassword.length < 8) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Kata sandi baru minimal 8 karakter.")
             return
         }
         if (currentPassword.isEmpty()) {
@@ -218,12 +233,17 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         authPair == null -> _uiState.value = _uiState.value.copy(
                             errorMessage = "Email tidak ditemukan di server."
                         )
-                        !Security.verifyPassword(currentPassword, authPair.second) ->
+                        // Verifikasi PBKDF2 di thread IO — 600k iterasi terlalu berat untuk UI (S6).
+                        !withContext(Dispatchers.IO) {
+                            Security.verifyPassword(currentPassword, authPair.second)
+                        } ->
                             _uiState.value = _uiState.value.copy(
                                 errorMessage = "Kata sandi lama salah."
                             )
                         else -> {
-                            val newHash = Security.hashPassword(newPassword, Security.generateSalt())
+                            val newHash = withContext(Dispatchers.IO) {
+                                Security.hashPassword(newPassword, Security.generateSalt())
+                            }
                             TursoClient.updatePasswordInTurso(cleanEmail, newHash).fold(
                                 onSuccess = { updated ->
                                     if (updated) {
