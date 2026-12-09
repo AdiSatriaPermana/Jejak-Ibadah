@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
@@ -59,7 +60,6 @@ fun LoginScreen(
     val uiState by authViewModel.uiState.collectAsState()
     val focusManager = LocalFocusManager.current
 
-
     // 0 = Masuk, 1 = Daftar
     var authTab by remember { mutableIntStateOf(0) }
     var fullName by remember { mutableStateOf("") }
@@ -68,7 +68,7 @@ fun LoginScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberMe by remember { mutableStateOf(true) }
 
-    // BottomSheet Reset Password Lokal
+    // BottomSheet Reset Password
     var showForgotSheet by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
     var newResetPassword by remember { mutableStateOf("") }
@@ -135,7 +135,7 @@ fun LoginScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "SQLITE TERENKRIPSI",
+                                text = "AUTENTIKASI AMAN",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp,
@@ -166,7 +166,6 @@ fun LoginScreen(
             }
         }
     ) { innerPadding ->
-        // PENTING: .imePadding() mencegah keyboard menutupi input email & password
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -247,7 +246,7 @@ fun LoginScreen(
                         text = if (authTab == 0) {
                             "Selamat Datang Kembali. Lanjutkan pencatatan ritme spiritual harian Anda."
                         } else {
-                            "Daftar akun lokal untuk menyimpan catatan salat dan dzikir Anda."
+                            "Daftar akun untuk menyimpan dan mencadangkan catatan salat dan dzikir Anda."
                         },
                         fontSize = 12.sp,
                         color = secondaryText,
@@ -292,7 +291,7 @@ fun LoginScreen(
                     }
                 }
 
-                // 3. Tombol Masuk Cepat Akun Demo / Google
+                // 3. Opsi Masuk Tanpa Akun (Jujur: Mode Offline Lokal)
                 Surface(
                     onClick = {
                         authViewModel.continueAsOfflineGuest()
@@ -317,23 +316,23 @@ fun LoginScreen(
                                 .background(if (isDarkTheme) Color(0xFF0C2340) else Color(0xFFEFF6FF)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "G",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = accentBlue
+                            Icon(
+                                imageVector = Icons.Rounded.PhoneAndroid,
+                                contentDescription = null,
+                                tint = accentBlue,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (authTab == 0) "Masuk dengan Google" else "Daftar dengan Google",
+                                text = "Lanjutkan tanpa akun",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = primaryText
                             )
                             Text(
-                                text = "Pencadangan streak & ibadah otomatis",
+                                text = "Mode offline lokal — tersimpan di perangkat ini",
                                 fontSize = 11.sp,
                                 color = secondaryText,
                                 maxLines = 1,
@@ -487,7 +486,7 @@ fun LoginScreen(
                                         if (authTab == 0) {
                                             authViewModel.login(email, password, rememberMe)
                                         } else {
-                                            authViewModel.register(fullName, email, password)
+                                            authViewModel.register(fullName, email, password, rememberMe)
                                         }
                                     }
                                 ),
@@ -497,29 +496,29 @@ fun LoginScreen(
                             )
                         }
 
-                        // Ingat Saya & Lupa Kata Sandi
-                        if (authTab == 0) {
+                        // Ingat Saya (berlaku untuk Masuk & Daftar) & Lupa Kata Sandi
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { rememberMe = !rememberMe }
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { rememberMe = !rememberMe }
-                                ) {
-                                    Checkbox(
-                                        checked = rememberMe,
-                                        onCheckedChange = { rememberMe = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = BrandBlue)
-                                    )
-                                    Text(
-                                        text = "Ingat Saya",
-                                        fontSize = 12.sp,
-                                        color = secondaryText
-                                    )
-                                }
+                                Checkbox(
+                                    checked = rememberMe,
+                                    onCheckedChange = { rememberMe = it },
+                                    colors = CheckboxDefaults.colors(checkedColor = BrandBlue)
+                                )
+                                Text(
+                                    text = "Ingat Saya",
+                                    fontSize = 12.sp,
+                                    color = secondaryText
+                                )
+                            }
 
+                            if (authTab == 0) {
                                 Text(
                                     text = "Lupa Kata Sandi?",
                                     fontSize = 12.sp,
@@ -551,7 +550,7 @@ fun LoginScreen(
                                 if (authTab == 0) {
                                     authViewModel.login(email, password, rememberMe)
                                 } else {
-                                    authViewModel.register(fullName, email, password)
+                                    authViewModel.register(fullName, email, password, rememberMe)
                                 }
                             },
                             enabled = !uiState.isLoading,
@@ -587,27 +586,11 @@ fun LoginScreen(
                     }
                 }
 
-                // 5. Opsi Akses Cepat Mode Offline
-                TextButton(
-                    onClick = {
-                        authViewModel.continueAsOfflineGuest()
-                        onContinueOffline()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Lanjutkan Tanpa Akun (Mode Offline Lokal)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = secondaryText
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
 
-        // BottomSheet Reset Kata Sandi langsung ke SQLite
+        // BottomSheet Reset Kata Sandi
         if (showForgotSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showForgotSheet = false },
@@ -630,7 +613,7 @@ fun LoginScreen(
                         color = primaryText
                     )
                     Text(
-                        text = "Masukkan email akun lokal yang terdaftar dan kata sandi baru.",
+                        text = "Masukkan email akun yang terdaftar dan kata sandi baru.",
                         fontSize = 13.sp,
                         color = secondaryText
                     )
@@ -662,7 +645,7 @@ fun LoginScreen(
                     Button(
                         onClick = {
                             authViewModel.resetPassword(resetEmail, newResetPassword) {
-                                resetSentMessage = "Kata sandi berhasil diperbarui di SQLite."
+                                resetSentMessage = "Kata sandi berhasil diperbarui."
                             }
                         },
                         shape = RoundedCornerShape(14.dp),

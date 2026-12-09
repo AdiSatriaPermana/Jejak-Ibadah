@@ -1,14 +1,28 @@
+import java.util.Properties
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     id("org.jetbrains.kotlin.android")
     alias(libs.plugins.kotlin.compose)
-    id("kotlin-kapt")
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "lat.pam.jejakibadah"
     compileSdk {
         version = release(37)
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
 
     defaultConfig {
@@ -19,6 +33,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val tursoUrl = localProperties.getProperty("TURSO_HTTP_URL") ?: ""
+        val tursoToken = localProperties.getProperty("TURSO_AUTH_TOKEN") ?: ""
+        buildConfigField("String", "TURSO_HTTP_URL", "\"$tursoUrl\"")
+        buildConfigField("String", "TURSO_AUTH_TOKEN", "\"$tursoToken\"")
     }
 
     buildTypes {
@@ -40,10 +59,8 @@ android {
     }
 }
 
-kapt {
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -54,24 +71,22 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.navigation:navigation-compose:2.8.9")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Jetpack DataStore — preferensi & sesi (kerangka: UserPreferencesRepository, Orang 2)
+    // Jetpack DataStore
     implementation("androidx.datastore:datastore-preferences:1.3.0")
 
-    // Room Database (menggunakan kapt yang sudah aktif di proyek)
+    // Room Database (menggunakan KSP)
     val roomVersion = "2.7.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
-    kapt("androidx.room:room-compiler:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
 
-    // KERANGKA Orang 1 (feat/backend-jadwal-salat-azan):
-    //  - adhan2        : perhitungan waktu salat metode Kemenag RI
-    //  - play-services : FusedLocationProvider (GPS untuk jadwal per kota & kiblat Orang 3)
-    //  - work-runtime  : penjadwalan ulang pengingat azan (WorkManager)
+    // Jadwal salat, lokasi GPS, dan penjadwalan notifikasi
     implementation("com.batoulapps.adhan:adhan2:0.0.6")
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")

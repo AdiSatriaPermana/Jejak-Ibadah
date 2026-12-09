@@ -3,6 +3,7 @@ package lat.pam.jejakibadah.data.local
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import lat.pam.jejakibadah.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -16,10 +17,6 @@ data class TursoUserDto(
     val createdAt: String
 )
 
-/**
- * Baris `ibadah_log` untuk cadangan ke Turso (Orang 2 — Fase 5).
- * [typeKode] dikirim, bukan typeId, agar ID lokal tidak bocor ke server.
- */
 data class TursoIbadahLogDto(
     val email: String,
     val tanggal: String,
@@ -30,9 +27,8 @@ data class TursoIbadahLogDto(
 )
 
 object TursoClient {
-    // GANTI DENGAN URL (pakai https://) & AUTH TOKEN DARI DASHBOARD TURSO KAMU
-    private const val TURSO_HTTP_URL = "https://jejak-ibadah-allprmn.aws-ap-southeast-1.turso.io"
-    private const val TURSO_AUTH_TOKEN = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTU5Njk1OTIsImlkIjoiMDFhMjI3ZmMtYjkwMS03OTE4LWJiNTItZGI2OGM2YTE1Y2RmIiwia2lkIjoiYVE1R2JneC1sdW5hZi16NW4zR0JzbGEtaGFhQUNEQWxHRFVTMzlJVUxyYyIsInJpZCI6ImY5ODhlMzQ1LWQxNWItNGVjNS04MzkzLTU4YjA5ZTZmM2E5NSJ9.f5lyIxLDXPsLjAtbwBG8CUkLJVN4k8jmBUY96LVD8Enn7FWG94WToy2vrwe193_eqGW3-6EFaMPpurLvMrc3Dw"
+    private val TURSO_HTTP_URL: String = BuildConfig.TURSO_HTTP_URL
+    private val TURSO_AUTH_TOKEN: String = BuildConfig.TURSO_AUTH_TOKEN
 
     suspend fun pushUserToTurso(
         fullName: String,
@@ -86,6 +82,73 @@ object TursoClient {
             conn.disconnect()
             if (code in 200..299) Result.success(Unit)
             else Result.failure(Exception("Turso HTTP $code"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchUserAuthByEmail(
+        email: String
+    ): Result<Pair<TursoUserDto, String>?> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("$TURSO_HTTP_URL/v2/pipeline")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+            }
+
+            val args = JSONArray().apply {
+                put(JSONObject().put("type", "text").put("value", email))
+            }
+            val stmt = JSONObject().apply {
+                put(
+                    "sql",
+                    "SELECT id, full_name, email, device_info, created_at, password_hash FROM app_users WHERE email = ? LIMIT 1"
+                )
+                put("args", args)
+            }
+            val requests = JSONArray().apply {
+                put(JSONObject().put("type", "execute").put("stmt", stmt))
+                put(JSONObject().put("type", "close"))
+            }
+
+            conn.outputStream.use {
+                it.write(JSONObject().put("requests", requests).toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val rows = JSONObject(responseText)
+                    .getJSONArray("results")
+                    .getJSONObject(0)
+                    .getJSONObject("response")
+                    .getJSONObject("result")
+                    .getJSONArray("rows")
+
+                if (rows.length() == 0) {
+                    Result.success(null)
+                } else {
+                    val row = rows.getJSONArray(0)
+                    val user = TursoUserDto(
+                        id = row.getJSONObject(0).optString("value").toIntOrNull() ?: 0,
+                        fullName = row.getJSONObject(1).optString("value"),
+                        email = row.getJSONObject(2).optString("value"),
+                        deviceInfo = row.getJSONObject(3).optString("value", "-"),
+                        createdAt = row.getJSONObject(4).optString("value", "")
+                    )
+                    val storedHash = row.getJSONObject(5).optString("value", "")
+                    Result.success(user to storedHash)
+                }
+            } else {
+                conn.disconnect()
+                Result.failure(Exception("Turso HTTP $code"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -273,14 +336,6 @@ object TursoClient {
         }
     }
 
-    /**
-     * Cadangkan log ibadah pengguna ke tabel `ibadah_log` di Turso (Orang 2 — Fase 5).
-     *
-     * Satu permintaan pipeline berisi: CREATE TABLE IF NOT EXISTS + satu INSERT per baris
-     * dengan upsert `(email, tanggal, type_kode)` — aman dijalankan berulang, baris lama
-     * diperbarui, bukan terduplikasi. Token & URL memakai konstanta yang sama dengan
-     * fungsi lain (rotasi token oleh Orang 4 otomatis berlaku juga untuk backup ini).
-     */
     suspend fun pushIbadahLogsToTurso(logs: List<TursoIbadahLogDto>): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
@@ -315,8 +370,6 @@ object TursoClient {
                         )
                     )
                     for (log in logs) {
-                        // Dua varian SQL: jumlah NULL tidak dikirim sebagai argumen
-                        // (API pipeline Turso tidak punya tipe "null" yang pasti aman).
                         val sql = if (log.jumlah == null) {
                             """
                             INSERT INTO ibadah_log (email, tanggal, type_kode, status, jumlah, waktu_catat)

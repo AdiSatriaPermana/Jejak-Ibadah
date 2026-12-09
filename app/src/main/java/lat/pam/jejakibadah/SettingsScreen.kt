@@ -15,18 +15,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,8 +41,11 @@ import lat.pam.jejakibadah.data.local.SalatPreferences
 import lat.pam.jejakibadah.service.alarm.AzanAlarmScheduler
 import lat.pam.jejakibadah.service.alarm.AzanReceiver
 import lat.pam.jejakibadah.service.location.LocationTracker
-import lat.pam.jejakibadah.util.CsvExporter
+import lat.pam.jejakibadah.ui.components.settings.AccountSection
+import lat.pam.jejakibadah.ui.components.settings.DataSection
+import lat.pam.jejakibadah.ui.components.settings.ThemeSection
 import lat.pam.jejakibadah.ui.theme.*
+import lat.pam.jejakibadah.util.CsvExporter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,8 +69,7 @@ fun SettingsScreen(
         else -> isSystemInDarkTheme()
     }
 
-    // --- Data NYATA dari Room (Fase 8 — Orang 2) ---
-    // `context` sudah dideklarasi di atas.
+    // --- Data NYATA dari Room & Preferensi Autentikasi ---
     val repository = remember {
         (context.applicationContext as JejakIbadahApplication).ibadahRepository
     }
@@ -83,10 +78,8 @@ fun SettingsScreen(
     }
     val scope = rememberCoroutineScope()
 
-    // --- Kartu akun membaca sesi dari DataStore (Fase 9 — Orang 2) ---
-    // `userEmail` dari MainActivity hanya menangani sesi in-memory
-    // ("Ingat saya" matang); bila kosong, jatuh ke DataStore.
     val userEmailSesi by preferences.userEmail.collectAsState(initial = "")
+    val userNameSesi by preferences.userName.collectAsState(initial = "")
     val isLoggedInSesi by preferences.isLoggedIn.collectAsState(initial = false)
     val emailAkun = userEmail?.takeIf { it.isNotBlank() }
         ?: userEmailSesi.takeIf { it.isNotBlank() }
@@ -130,7 +123,13 @@ fun SettingsScreen(
 
     val activeAccent = if (isDark) BrandCyan else BrandBlue
     val iconContainerBg = if (isDark) Color(0xFF0C2340) else Color(0xFFEFF6FF)
-    val iconContainerBorder = if (isDark) BrandCyan.copy(alpha = 0.28f) else Color(0xFFDBEAFE)
+    val iconContainerBorder = if (isDark) BrandCyan.copy(alpha = 0.35f) else Color(0xFFDBEAFE)
+
+    val themeModeLabel = when (selectedThemeMode) {
+        0 -> "Terang"
+        1 -> "Gelap"
+        else -> "Sistem"
+    }
 
     Scaffold(
         modifier = Modifier
@@ -188,12 +187,8 @@ fun SettingsScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isDark) Color(0xFF0C2340) else Color(0xFFEFF6FF))
-                            .border(
-                                1.dp,
-                                if (isDark) BrandCyan.copy(alpha = 0.35f) else Color(0xFFDBEAFE),
-                                RoundedCornerShape(8.dp)
-                            )
+                            .background(iconContainerBg)
+                            .border(1.dp, iconContainerBorder, RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -228,93 +223,16 @@ fun SettingsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Kartu Status Akun & Pencadangan Cloud
                 item {
-                    Surface(
-                        onClick = {
-                            if (isSignedIn) {
-                                showLogoutSheet = true
-                            } else {
-                                onOpenLogin()
-                            }
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = if (isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.Person,
-                                    tint = if (isSignedIn) (if (isDark) EmeraldDark else EmeraldLight) else activeAccent,
-                                    bg = if (isSignedIn) (if (isDark) EmeraldBgDark else EmeraldBgLight) else iconContainerBg,
-                                    border = if (isSignedIn) (if (isDark) EmeraldDark.copy(alpha = 0.4f) else EmeraldLight.copy(alpha = 0.35f)) else iconContainerBorder
-                                )
-                                Column {
-                                    Text(
-                                        text = if (isSignedIn) (emailAkun ?: userEmailSesi) else "Mode Offline Lokal",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isSignedIn) {
-                                            "Pencadangan streak & ibadah aktif"
-                                        } else {
-                                            "Masuk akun untuk cadangkan streak ke cloud"
-                                        },
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSignedIn) {
-                                            if (isDark) Color(0xFF450A0A) else Color(0xFFFEF2F2)
-                                        } else {
-                                            BrandBlue
-                                        }
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (isSignedIn) "Keluar" else "Masuk",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSignedIn) {
-                                        if (isDark) Color(0xFFF87171) else Color(0xFFDC2626)
-                                    } else {
-                                        Color.White
-                                    },
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
+                    AccountSection(
+                        isLoggedIn = isSignedIn,
+                        fullName = userNameSesi,
+                        email = emailAkun ?: userEmailSesi,
+                        onLogout = { showLogoutSheet = true },
+                        onOpenLogin = onOpenLogin
+                    )
                 }
 
-                // Banner feedback singkat jika ada aksi yang ditekan
                 if (statusToastMessage != null) {
                     item {
                         Surface(
@@ -455,7 +373,11 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (isDark) DarkCanvas else Color(0xFFF1F5F9))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                        RoundedCornerShape(8.dp)
+                                    )
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -556,14 +478,17 @@ fun SettingsScreen(
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
+                                    .height(42.dp)
                             ) {
                                 Text(
                                     text = "Tes Bunyi & Notifikasi Azan",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -573,12 +498,14 @@ fun SettingsScreen(
                                     statusToastMessage = "Audio azan dihentikan."
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.height(40.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(42.dp)
                             ) {
                                 Text(
                                     text = "Stop",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -589,7 +516,10 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isDark) Color(0xFF281C0E).copy(alpha = 0.45f) else Color(0xFFFFFBEB))
+                                .background(
+                                    if (isDark) Color(0xFF281C0E).copy(alpha = 0.45f)
+                                    else Color(0xFFFFFBEB)
+                                )
                                 .clickable { showAntiDelaySheet = true }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -666,397 +596,65 @@ fun SettingsScreen(
                 // SECTION 2: TAMPILAN & KALENDER
                 // =========================================================
                 item {
-                    SettingsSectionBlock(title = "TAMPILAN & KALENDER") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.Star,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
-                                )
-                                Text(
-                                    text = "Tema Aplikasi",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                    ThemeSection(
+                        themeMode = themeModeLabel,
+                        onThemeModeChange = { label ->
+                            val modeIndex = when (label) {
+                                "Terang" -> 0
+                                "Gelap" -> 1
+                                else -> 2
                             }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isDark) DarkCanvas else Color(0xFFF1F5F9))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                val themeOptions = listOf("Terang", "Gelap", "Sistem")
-                                themeOptions.forEachIndexed { index, label ->
-                                    val active = selectedThemeMode == index
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(if (active) BrandBlue else Color.Transparent)
-                                            .clickable { onThemeModeChange(index) }
-                                            .padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-                        // Koreksi Tanggal Hijriah (-1 / 0 Hari / +1)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.DateRange,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
-                                )
-                                Text(
-                                    text = "Koreksi Tanggal Hijriah",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(if (isDark) DarkCanvas else Color(0xFFF1F5F9))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
-                                    .padding(3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "-1",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clickable { hijriCorrection = -1 }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isDark) DarkSubCard else Color.White)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "${if (hijriCorrection > 0) "+$hijriCorrection" else hijriCorrection} Hari",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                                Text(
-                                    text = "+1",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clickable { hijriCorrection = 1 }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-                        // Pengingat Puasa Sunnah
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.Notifications,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
-                                )
-                                Column {
-                                    Text(
-                                        text = "Pengingat Puasa Sunnah",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "Senin-Kamis & Ayyamul Bidh",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            Switch(
-                                checked = sunnahFastingReminder,
-                                onCheckedChange = { salatPrefs.simpanPengingatPuasa(it) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = BrandBlue
-                                )
-                            )
-                        }
-                    }
+                            onThemeModeChange(modeIndex)
+                        },
+                        hijriCorrection = hijriCorrection,
+                        onHijriCorrectionChange = { hijriCorrection = it },
+                        sunnahFastingReminder = sunnahFastingReminder,
+                        onSunnahFastingReminderChange = { salatPrefs.simpanPengingatPuasa(it) }
+                    )
                 }
 
                 // =========================================================
                 // SECTION 3: DATA & PRIVASI
                 // =========================================================
                 item {
-                    SettingsSectionBlock(title = "DATA & PRIVASI") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    // Fase 8: tulis CSV nyata lalu bagikan via FileProvider.
-                                    scope.launch {
-                                        val logs = repository.allLogs.first()
-                                        if (logs.isEmpty()) {
-                                            statusToastMessage =
-                                                "Belum ada riwayat ibadah untuk diekspor."
-                                            return@launch
-                                        }
-                                        runCatching {
-                                            val namaPerId = repository.jenisIbadahAktif.first()
-                                                .associate { it.id to it.nama }
-                                            val berkas =
-                                                CsvExporter.eksporRiwayatCsv(context, logs, namaPerId)
-                                            val uri = FileProvider.getUriForFile(
-                                                context,
-                                                "${context.packageName}.fileprovider",
-                                                berkas
-                                            )
-                                            val bagikan = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/csv"
-                                                putExtra(Intent.EXTRA_STREAM, uri)
-                                                putExtra(
-                                                    Intent.EXTRA_SUBJECT,
-                                                    "Riwayat Ibadah — Jejak Ibadah"
-                                                )
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            context.startActivity(
-                                                Intent.createChooser(
-                                                    bagikan,
-                                                    "Bagikan riwayat ibadah"
-                                                )
-                                            )
-                                        }.onSuccess {
-                                            statusToastMessage =
-                                                "CSV diekspor — pilih aplikasi untuk membagikannya."
-                                        }.onFailure {
-                                            statusToastMessage =
-                                                "Gagal mengekspor CSV: ${it.message}"
-                                        }
+                    DataSection(
+                        onExportCsv = {
+                            scope.launch {
+                                val logs = repository.allLogs.first()
+                                if (logs.isEmpty()) {
+                                    statusToastMessage = "Belum ada riwayat ibadah untuk diekspor."
+                                    return@launch
+                                }
+                                runCatching {
+                                    val namaPerId = repository.jenisIbadahAktif.first()
+                                        .associate { it.id to it.nama }
+                                    val berkas = CsvExporter.eksporRiwayatCsv(context, logs, namaPerId)
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        berkas
+                                    )
+                                    val bagikan = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "Riwayat Ibadah — Jejak Ibadah")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.Share,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
-                                )
-                                Text(
-                                    text = "Ekspor Riwayat Ibadah",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isDark) DarkCanvas else Color(0xFFF1F5F9))
-                                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "CSV / Excel",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = false
+                                    context.startActivity(
+                                        Intent.createChooser(bagikan, "Bagikan riwayat ibadah")
                                     )
+                                }.onSuccess {
+                                    statusToastMessage = "CSV diekspor — pilih aplikasi untuk membagikannya."
+                                }.onFailure {
+                                    statusToastMessage = "Gagal mengekspor CSV: ${it.message}"
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
                             }
+                        },
+                        onClearAllData = { showResetSheet = true },
+                        onShowAboutInfo = {
+                            statusToastMessage = "Jejak Ibadah v1.0.0 — Bebas iklan & privasi terjaga."
                         }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    statusToastMessage = "Jejak Ibadah v1.0.0 — Bebas iklan & privasi terjaga."
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.Info,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
-                                )
-                                Column {
-                                    Text(
-                                        text = "Tentang Jejak Ibadah",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Versi 1.0.0 • Bebas Iklan & Pelacak",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showResetSheet = true }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                SettingsLeadingIcon(
-                                    icon = Icons.Rounded.Delete,
-                                    tint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
-                                    bg = if (isDark) Color(0xFF450A0A).copy(alpha = 0.65f) else Color(0xFFFEF2F2),
-                                    border = if (isDark) Color(0xFF991B1B).copy(alpha = 0.5f) else Color(0xFFFECACA)
-                                )
-                                Column {
-                                    Text(
-                                        text = "Hapus Semua Data",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626)
-                                    )
-                                    Text(
-                                        text = "Reset total semua histori ibadah lokal",
-                                        fontSize = 10.sp,
-                                        color = if (isDark) Color(0xFFFCA5A5).copy(alpha = 0.7f) else Color(0xFFEF4444)
-                                    )
-                                }
-                            }
-
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = if (isDark) Color(0xFFF87171) else Color(0xFFEF4444),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    )
                 }
 
                 // =========================================================
@@ -1081,7 +679,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (isSignedIn) "Terenkripsi & Tersinkronisasi" else "Aman & Privat (Mode Lokal)",
+                                text = if (isSignedIn) "Tersinkronisasi ke Akun" else "Aman & Privat (Mode Lokal)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = activeAccent
@@ -1178,13 +776,14 @@ fun SettingsScreen(
                                     )
                                 },
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Text(
                                     text = "Pratinjau",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -1370,7 +969,6 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             showResetSheet = false
-                            // Fase 8: hapus nyata dari Room (bukan toast palsu).
                             scope.launch {
                                 repository.hapusSemuaData()
                                 statusToastMessage = "Semua data ibadah lokal berhasil direset."
@@ -1506,13 +1104,10 @@ private fun SettingsNavigationRow(
             if (isPillBadge) {
                 Box(
                     modifier = Modifier
+                        .widthIn(max = 150.dp)
                         .clip(CircleShape)
-                        .background(if (isDark) Color(0xFF0C2340) else Color(0xFFEFF6FF))
-                        .border(
-                            1.dp,
-                            if (isDark) BrandCyan.copy(alpha = 0.35f) else Color(0xFFDBEAFE),
-                            CircleShape
-                        )
+                        .background(iconBg)
+                        .border(1.dp, iconBorder, CircleShape)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -1521,7 +1116,7 @@ private fun SettingsNavigationRow(
                         fontWeight = FontWeight.Medium,
                         color = activeAccent,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             } else {

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.data.local.TursoClient
 import lat.pam.jejakibadah.data.local.TursoUserDto
-import java.security.MessageDigest
+import lat.pam.jejakibadah.util.Security
 
 data class AuthUiState(
     val isLoading: Boolean = false,
@@ -20,16 +20,12 @@ data class AuthUiState(
 )
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
-    // Fase 9 — Orang 2: sesi login pindah dari SharedPreferences
-    // ("jejak_ibadah_session") ke DataStore milik UserPreferencesRepository.
     private val preferences = (application as JejakIbadahApplication).preferences
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
-        // Pulihkan sesi tersimpan saat aplikasi dibuka (dulu sinkron dari
-        // SharedPreferences; kini async — ditunggu di dalam viewModelScope).
         viewModelScope.launch {
             val masuk = preferences.isLoggedIn.first()
             val savedEmail = preferences.userEmail.first()
@@ -48,7 +44,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun register(fullName: String, email: String, password: String) {
+    fun register(fullName: String, email: String, password: String, rememberMe: Boolean = false) {
         val cleanEmail = email.trim().lowercase()
         val cleanName = fullName.trim()
 
@@ -67,17 +63,20 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val hash = hashPassword(password)
+            val hash = Security.hashPassword(password, Security.generateSalt())
             val result = TursoClient.pushUserToTurso(cleanName, cleanEmail, hash)
             result.fold(
                 onSuccess = {
-                    // Register selalu menyimpan sesi (tanpa opsi "Ingat saya").
-                    preferences.setSession(
-                        id = 0,
-                        email = cleanEmail,
-                        name = cleanName,
-                        remember = true
-                    )
+                    if (rememberMe) {
+                        preferences.setSession(
+                            id = 0,
+                            email = cleanEmail,
+                            name = cleanName,
+                            remember = true
+                        )
+                    } else {
+                        preferences.clearSession()
+                    }
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         currentUser = TursoUserDto(0, cleanName, cleanEmail, "Android", ""),
@@ -107,21 +106,25 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = TursoClient.loginUserFromTurso(cleanEmail, hashPassword(password))
+            val result = TursoClient.fetchUserAuthByEmail(cleanEmail)
             result.fold(
-                onSuccess = { user ->
-                    if (user != null) {
+                onSuccess = { authPair ->
+                    if (authPair != null && Security.verifyPassword(password, authPair.second)) {
+                        val (user, storedHash) = authPair
+                        // Migrasi otomatis hash lama (SHA-256) ke PBKDF2 bersalt saat login sukses
+                        if (Security.isLegacyHash(storedHash)) {
+                            val upgradedHash = Security.hashPassword(password, Security.generateSalt())
+                            TursoClient.updatePasswordInTurso(cleanEmail, upgradedHash)
+                        }
+
                         if (rememberMe) {
                             preferences.setSession(
-                                id = 0,
+                                id = user.id,
                                 email = user.email,
                                 name = user.fullName,
                                 remember = true
                             )
                         } else {
-                            // "Ingat saya" matang: sesi TIDAK dipertahankan —
-                            // aplikasi berikutnya terbuka sebagai pengguna lokal
-                            // (kartu akun kembali menampilkan "Mode Offline Lokal").
                             preferences.clearSession()
                         }
                         _uiState.value = _uiState.value.copy(
@@ -153,7 +156,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            TursoClient.updatePasswordInTurso(cleanEmail, hashPassword(newPassword)).fold(
+            val newHash = Security.hashPassword(newPassword, Security.generateSalt())
+            TursoClient.updatePasswordInTurso(cleanEmail, newHash).fold(
                 onSuccess = { updated ->
                     if (updated) {
                         _uiState.value = _uiState.value.copy(errorMessage = null)
@@ -180,10 +184,5 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(errorMessage = null)
-    }
-
-    private fun hashPassword(raw: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
-        return bytes.joinToString("") { "%02x".format(it) }
     }
 }
