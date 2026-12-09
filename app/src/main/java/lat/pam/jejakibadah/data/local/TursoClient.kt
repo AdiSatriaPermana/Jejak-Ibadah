@@ -30,11 +30,74 @@ object TursoClient {
     private val TURSO_HTTP_URL: String = BuildConfig.TURSO_HTTP_URL
     private val TURSO_AUTH_TOKEN: String = BuildConfig.TURSO_AUTH_TOKEN
 
+    /**
+     * Cek apakah email sudah terdaftar di `app_users`.
+     * Dipakai saat register supaya tidak menimpa akun yang sudah ada.
+     */
+    suspend fun emailExists(email: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("$TURSO_HTTP_URL/v2/pipeline")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+            }
+
+            val args = JSONArray().apply {
+                put(JSONObject().put("type", "text").put("value", email))
+            }
+            val stmt = JSONObject().apply {
+                put("sql", "SELECT 1 FROM app_users WHERE email = ? LIMIT 1")
+                put("args", args)
+            }
+            val requests = JSONArray().apply {
+                put(JSONObject().put("type", "execute").put("stmt", stmt))
+                put(JSONObject().put("type", "close"))
+            }
+
+            conn.outputStream.use {
+                it.write(JSONObject().put("requests", requests).toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val result = JSONObject(responseText)
+                    .getJSONArray("results")
+                    .getJSONObject(0)
+                if (result.optString("type") != "execute") {
+                    val message = result.optJSONObject("error")?.optString("message") ?: "Turso pipeline error"
+                    Result.failure(Exception(message))
+                } else {
+                    val rows = result
+                        .getJSONObject("response")
+                        .getJSONObject("result")
+                        .getJSONArray("rows")
+                    Result.success(rows.length() > 0)
+                }
+            } else {
+                conn.disconnect()
+                Result.failure(Exception("Turso HTTP $code"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Daftarkan user baru. Insert-only (`ON CONFLICT(email) DO NOTHING`) supaya
+     * register tidak pernah menimpa password_hash akun yang sudah ada.
+     * Mengembalikan true bila baris benar-benar terinsert, false bila email sudah terpakai.
+     */
     suspend fun pushUserToTurso(
         fullName: String,
         email: String,
         passwordHash: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -60,10 +123,7 @@ object TursoClient {
                     """
                     INSERT INTO app_users (full_name, email, password_hash, device_info)
                     VALUES (?, ?, ?, ?)
-                    ON CONFLICT(email) DO UPDATE SET
-                        full_name = excluded.full_name,
-                        password_hash = excluded.password_hash,
-                        device_info = excluded.device_info
+                    ON CONFLICT(email) DO NOTHING
                     """.trimIndent()
                 )
                 put("args", args)
@@ -79,9 +139,26 @@ object TursoClient {
             }
 
             val code = conn.responseCode
-            conn.disconnect()
-            if (code in 200..299) Result.success(Unit)
-            else Result.failure(Exception("Turso HTTP $code"))
+            if (code in 200..299) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val result = JSONObject(responseText)
+                    .getJSONArray("results")
+                    .getJSONObject(0)
+                if (result.optString("type") != "execute") {
+                    val message = result.optJSONObject("error")?.optString("message") ?: "Turso pipeline error"
+                    Result.failure(Exception(message))
+                } else {
+                    val affected = result
+                        .getJSONObject("response")
+                        .getJSONObject("result")
+                        .optInt("affected_row_count", 0)
+                    Result.success(affected > 0)
+                }
+            } else {
+                conn.disconnect()
+                Result.failure(Exception("Turso HTTP $code"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -71,6 +71,7 @@ fun LoginScreen(
     // BottomSheet Reset Password
     var showForgotSheet by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
+    var oldResetPassword by remember { mutableStateOf("") }
     var newResetPassword by remember { mutableStateOf("") }
     var resetSentMessage by remember { mutableStateOf<String?>(null) }
 
@@ -525,7 +526,8 @@ fun LoginScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = accentBlue,
                                     modifier = Modifier.clickable {
-                                        resetEmail = email
+                                        resetEmail = uiState.currentUser?.email ?: email
+                                        oldResetPassword = ""
                                         newResetPassword = ""
                                         resetSentMessage = null
                                         authViewModel.clearError()
@@ -606,55 +608,109 @@ fun LoginScreen(
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Atur Ulang Kata Sandi",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryText
-                    )
-                    Text(
-                        text = "Masukkan email akun yang terdaftar dan kata sandi baru.",
-                        fontSize = 13.sp,
-                        color = secondaryText
-                    )
-                    OutlinedTextField(
-                        value = resetEmail,
-                        onValueChange = { resetEmail = it },
-                        label = { Text("Alamat Email") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = newResetPassword,
-                        onValueChange = { newResetPassword = it },
-                        label = { Text("Kata Sandi Baru (min. 6 karakter)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (resetSentMessage != null) {
+                    val sessionEmail = uiState.currentUser?.email
+                    if (sessionEmail == null) {
+                        // Belum masuk: tanpa sesi aktif tidak ada bukti kepemilikan
+                        // yang bisa diverifikasi (fix keamanan S2 — tanpa backend email).
                         Text(
-                            text = resetSentMessage ?: "",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isDarkTheme) EmeraldDark else EmeraldLight
+                            text = "Atur Ulang Kata Sandi",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryText
                         )
-                    }
-                    Button(
-                        onClick = {
-                            authViewModel.resetPassword(resetEmail, newResetPassword) {
-                                resetSentMessage = "Kata sandi berhasil diperbarui."
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                    ) {
-                        Text("Simpan Kata Sandi Baru", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Untuk keamanan, kata sandi hanya bisa diubah dari akun yang sedang masuk di perangkat ini, dengan memverifikasi kata sandi lama ke server.",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = secondaryText
+                        )
+                        Text(
+                            text = "Jika Anda lupa kata sandi, hubungi tim Jejak Ibadah untuk verifikasi identitas lebih dulu. Permintaan tanpa verifikasi tidak diproses.",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = secondaryText
+                        )
+                        Button(
+                            onClick = { showForgotSheet = false },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Text("Mengerti", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text(
+                            text = "Atur Ulang Kata Sandi",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryText
+                        )
+                        Text(
+                            text = "Masukkan kata sandi lama akun $sessionEmail dan kata sandi baru.",
+                            fontSize = 13.sp,
+                            color = secondaryText
+                        )
+                        OutlinedTextField(
+                            value = resetEmail,
+                            onValueChange = { resetEmail = it },
+                            label = { Text("Alamat Email") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = oldResetPassword,
+                            onValueChange = { oldResetPassword = it },
+                            label = { Text("Kata Sandi Lama") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = newResetPassword,
+                            onValueChange = { newResetPassword = it },
+                            label = { Text("Kata Sandi Baru (min. 6 karakter)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (uiState.errorMessage != null) {
+                            Text(
+                                text = uiState.errorMessage ?: "",
+                                fontSize = 12.sp,
+                                color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+                            )
+                        }
+                        if (resetSentMessage != null) {
+                            Text(
+                                text = resetSentMessage ?: "",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isDarkTheme) EmeraldDark else EmeraldLight
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                authViewModel.resetPassword(
+                                    email = resetEmail,
+                                    newPassword = newResetPassword,
+                                    currentPassword = oldResetPassword
+                                ) {
+                                    resetSentMessage = "Kata sandi berhasil diperbarui."
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Text("Simpan Kata Sandi Baru", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
