@@ -16,11 +16,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import lat.pam.jejakibadah.AuthViewModel
 import lat.pam.jejakibadah.DzikirScreen
+import lat.pam.jejakibadah.FiturScreen
 import lat.pam.jejakibadah.HomeScreen
+import lat.pam.jejakibadah.IzinScreen
 import lat.pam.jejakibadah.JejakScreen
 import lat.pam.jejakibadah.KiblatScreen
 import lat.pam.jejakibadah.LoginScreen
 import lat.pam.jejakibadah.SettingsScreen
+import lat.pam.jejakibadah.WelcomeScreen
 
 @Composable
 fun JejakIbadahNavGraph(
@@ -30,6 +33,8 @@ fun JejakIbadahNavGraph(
     onThemeModeChange: (Int) -> Unit,
     onOnboardingCompleted: (Boolean) -> Unit,
     onPersistTab: (Int) -> Unit,
+    onIzinSelesai: () -> Unit,
+    onIntroCompleted: () -> Unit,
     navController: NavHostController = rememberNavController(),
     startDestination: String = Routes.ONBOARDING,
 ) {
@@ -74,6 +79,46 @@ fun JejakIbadahNavGraph(
         popEnterTransition = { fadeIn(tween(180)) },
         popExitTransition = { fadeOut(tween(140)) }
     ) {
+        // ---- Alur intro sekali jalan: Selamat datang → Fitur → Izin ----
+        composable(Routes.WELCOME) {
+            WelcomeScreen(
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = { onThemeModeChange(if (isDarkTheme) 0 else 1) },
+                onMulai = { navController.navigate(Routes.FITUR) }
+            )
+        }
+
+        composable(Routes.FITUR) {
+            FiturScreen(
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = { onThemeModeChange(if (isDarkTheme) 0 else 1) },
+                onKembali = { navController.popBackStack() },
+                onLanjut = { navController.navigate(Routes.IZIN) }
+            )
+        }
+
+        composable(Routes.IZIN) {
+            IzinScreen(
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = { onThemeModeChange(if (isDarkTheme) 0 else 1) },
+                onKembali = { navController.popBackStack() },
+                onIzinSelesai = onIzinSelesai,
+                onSelesai = {
+                    // Tandai intro selesai (hanya sekali seumur hidup aplikasi)
+                    onIntroCompleted()
+                    // Sudah masuk (sesi tersimpan) → Beranda, selain itu → Login
+                    val target = if (authState.currentUser != null) {
+                        Routes.BERANDA
+                    } else {
+                        Routes.ONBOARDING
+                    }
+                    navController.navigate(target) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable(Routes.ONBOARDING) {
             LoginScreen(
                 authViewModel = authViewModel,

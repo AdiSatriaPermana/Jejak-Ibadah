@@ -12,6 +12,11 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val LOGIN = "login"
 
+    // Intro sekali jalan (welcome → fitur → izin) sebelum login
+    const val WELCOME = "welcome"
+    const val FITUR = "fitur"
+    const val IZIN = "izin"
+
     // Tab utama (bottom navigation)
     const val BERANDA = "tab_0"
     const val JEJAK = "tab_1"
@@ -21,5 +26,5 @@ object Routes {
     const val SETTINGS = "settings"
 
     /** Semua rute untuk NavGraph. */
-    val semua = listOf(ONBOARDING, LOGIN, BERANDA, JEJAK, DZIKIR, KIBLAT, SETTINGS)
+    val semua = listOf(ONBOARDING, LOGIN, WELCOME, FITUR, IZIN, BERANDA, JEJAK, DZIKIR, KIBLAT, SETTINGS)
 }

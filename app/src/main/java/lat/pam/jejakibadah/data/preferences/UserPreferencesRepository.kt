@@ -34,6 +34,7 @@ class UserPreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")             // "LIGHT" | "DARK" | "SYSTEM"
         val CURRENT_TAB = intPreferencesKey("current_tab")              // tab bawaan saat dibuka
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val INTRO_DONE = booleanPreferencesKey("intro_done")            // intro (welcome/fitur/izin) pernah selesai
 
         // --- Kalender Hijriah ---
         val HIJRI_CORRECTION = intPreferencesKey("hijri_correction")    // -1 | 0 | +1 hari
@@ -56,6 +57,7 @@ class UserPreferencesRepository(private val context: Context) {
     val themeMode: Flow<String> = context.userDataStore.data.map { it[Keys.THEME_MODE] ?: "SYSTEM" }
     val currentTab: Flow<Int> = context.userDataStore.data.map { it[Keys.CURRENT_TAB] ?: 0 }
     val onboardingDone: Flow<Boolean> = context.userDataStore.data.map { it[Keys.ONBOARDING_DONE] ?: false }
+    val introDone: Flow<Boolean> = context.userDataStore.data.map { it[Keys.INTRO_DONE] ?: false }
     val hijriCorrection: Flow<Int> = context.userDataStore.data.map { it[Keys.HIJRI_CORRECTION] ?: 0 }
 
     // --- Lokasi & jadwal salat (Orang 1) ---
@@ -98,6 +100,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setOnboardingDone(done: Boolean) {
         context.userDataStore.edit { it[Keys.ONBOARDING_DONE] = done }
+    }
+
+    suspend fun setIntroDone(done: Boolean) {
+        context.userDataStore.edit { it[Keys.INTRO_DONE] = done }
     }
 
     suspend fun setCurrentTab(tab: Int) {

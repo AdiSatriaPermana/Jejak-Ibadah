@@ -1,15 +1,11 @@
 package lat.pam.jejakibadah
 
-import android.Manifest
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -51,28 +47,13 @@ class MainActivity : ComponentActivity() {
             val locationTracker = remember { LocationTracker(context) }
             val azanScheduler = remember { AzanAlarmScheduler(context) }
 
-            val permissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestMultiplePermissions()
-            ) {
+            // Efek samping izin: ambil lokasi terakhir + jadwalkan azan harian.
+            // Dipanggil SEKALI dari IzinScreen (bukan lagi saat aplikasi dibuka).
+            val onIzinSelesai: () -> Unit = {
                 coroutineScope.launch {
                     locationTracker.ambilLokasiTerakhir()
                     azanScheduler.jadwalkanSemuaHarian()
                 }
-            }
-
-            // Minta izin GPS & Notifikasi + jadwalkan alarm harian saat aplikasi dibuka
-            LaunchedEffect(Unit) {
-                val permissionsToRequest = buildList {
-                    add(Manifest.permission.ACCESS_FINE_LOCATION)
-                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        add(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }.toTypedArray()
-
-                permissionLauncher.launch(permissionsToRequest)
-                locationTracker.ambilLokasiTerakhir()
-                azanScheduler.jadwalkanSemuaHarian()
             }
 
             val authViewModel: AuthViewModel = viewModel()
@@ -97,11 +78,14 @@ class MainActivity : ComponentActivity() {
             // Tentukan startDestination sekali saat aplikasi dibuka dari DataStore
             var startDestination by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
+                val introDone = preferences.introDone.first()
                 val masuk = preferences.isLoggedIn.first()
                 val onboarding = preferences.onboardingDone.first()
                 val savedTab = preferences.currentTab.first()
 
-                startDestination = if (!onboarding && !masuk) {
+                startDestination = if (!introDone) {
+                    Routes.WELCOME
+                } else if (!onboarding && !masuk) {
                     Routes.ONBOARDING
                 } else {
                     when (savedTab) {
@@ -152,6 +136,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onPersistTab = { tab ->
                                 scope.launch { preferences.setCurrentTab(tab) }
+                            },
+                            onIzinSelesai = onIzinSelesai,
+                            onIntroCompleted = {
+                                scope.launch { preferences.setIntroDone(true) }
                             },
                             startDestination = initialRoute
                         )
