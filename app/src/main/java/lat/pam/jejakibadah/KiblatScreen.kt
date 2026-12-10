@@ -346,7 +346,8 @@ fun KiblatScreen(
             if (selectedTabMode == 0) {
                 item {
                     QiblaCompassCard(
-                        degree = qiblaInfo.bearingDegrees.toInt(),
+                        bearing = qiblaInfo.bearingDegrees,
+                        azimuth = deviceAzimuth,
                         cardinal = qiblaInfo.cardinalDirection,
                         distanceKm = qiblaInfo.distanceKm,
                         cityLabel = activeCityLabel,
@@ -484,12 +485,13 @@ fun KiblatScreen(
 
 @Composable
 private fun QiblaCompassCard(
-    degree: Int,
     cardinal: String,
     distanceKm: Int,
     cityLabel: String,
     lat: Double,
     lon: Double,
+    bearing: Float,
+    azimuth: Float,
     needleAngle: Float,
     isFacingQibla: Boolean,
     isDark: Boolean,
@@ -525,83 +527,121 @@ private fun QiblaCompassCard(
                 modifier = Modifier.size(224.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val outerRadius = size.minDimension / 2f - 8.dp.toPx()
-                    val innerRadius = outerRadius - 16.dp.toPx()
+                // Rose kompas ikut berputar (-azimuth) agar label U/T/S/B benar-benar
+                // menunjuk arah dunia yang sesuai, bukan arah layar ponsel.
+                val roseRotation by animateFloatAsState(
+                    targetValue = -azimuth,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "qibla_rose_rotation"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .rotate(roseRotation)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val outerRadius = size.minDimension / 2f - 8.dp.toPx()
+                        val innerRadius = outerRadius - 16.dp.toPx()
 
-                    drawCircle(
-                        color = outerRingColor,
-                        radius = outerRadius,
-                        center = center,
-                        style = Stroke(
-                            width = 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f)
+                        drawCircle(
+                            color = outerRingColor,
+                            radius = outerRadius,
+                            center = center,
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f)
+                            )
                         )
-                    )
 
-                    drawCircle(
-                        color = innerRingColor,
-                        radius = innerRadius,
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx())
-                    )
+                        drawCircle(
+                            color = innerRingColor,
+                            radius = innerRadius,
+                            center = center,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
 
-                    for (i in 0 until 4) {
-                        val angleRad = Math.toRadians((i * 90 - 90).toDouble())
-                        val start = Offset(
-                            center.x + (outerRadius - 10.dp.toPx()) * cos(angleRad).toFloat(),
-                            center.y + (outerRadius - 10.dp.toPx()) * sin(angleRad).toFloat()
+                        for (i in 0 until 4) {
+                            val angleRad = Math.toRadians((i * 90 - 90).toDouble())
+                            val start = Offset(
+                                center.x + (outerRadius - 10.dp.toPx()) * cos(angleRad).toFloat(),
+                                center.y + (outerRadius - 10.dp.toPx()) * sin(angleRad).toFloat()
+                            )
+                            val end = Offset(
+                                center.x + outerRadius * cos(angleRad).toFloat(),
+                                center.y + outerRadius * sin(angleRad).toFloat()
+                            )
+                            drawLine(
+                                color = if (i == 0) activeAccent else innerRingColor,
+                                start = start,
+                                end = end,
+                                strokeWidth = if (i == 0) 2.5.dp.toPx() else 2.dp.toPx()
+                            )
+                        }
+
+                        // Marker Ka'bah di cincin luar pada posisi bearing kiblat.
+                        // Karena ikut rose yang dirotasi -azimuth, posisi layarnya selalu
+                        // sejajar jarum (bearing - azimuth); saat tepat menghadap kiblat,
+                        // marker berada di posisi atas.
+                        val qiblaRad = Math.toRadians((bearing - 90.0))
+                        val markerCenter = Offset(
+                            center.x + outerRadius * cos(qiblaRad).toFloat(),
+                            center.y + outerRadius * sin(qiblaRad).toFloat()
                         )
-                        val end = Offset(
-                            center.x + outerRadius * cos(angleRad).toFloat(),
-                            center.y + outerRadius * sin(angleRad).toFloat()
+                        drawCircle(
+                            color = BrandBlue.copy(alpha = 0.25f),
+                            radius = 11.dp.toPx(),
+                            center = markerCenter
                         )
-                        drawLine(
-                            color = if (i == 0) activeAccent else innerRingColor,
-                            start = start,
-                            end = end,
-                            strokeWidth = if (i == 0) 2.5.dp.toPx() else 2.dp.toPx()
+                        drawCircle(
+                            color = BrandBlue,
+                            radius = 6.5.dp.toPx(),
+                            center = markerCenter
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 2.5.dp.toPx(),
+                            center = markerCenter
                         )
                     }
-                }
 
-                Text(
-                    text = "U",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = activeAccent,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 14.dp)
-                )
-                Text(
-                    text = "T",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
-                )
-                Text(
-                    text = "S",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp)
-                )
-                Text(
-                    text = "B",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 16.dp)
-                )
+                    Text(
+                        text = "U",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = activeAccent,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 14.dp)
+                    )
+                    Text(
+                        text = "T",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 16.dp)
+                    )
+                    Text(
+                        text = "S",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                    )
+                    Text(
+                        text = "B",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 16.dp)
+                    )
+                }
 
                 // Penanda Target Ka'bah
                 Column(
@@ -688,7 +728,7 @@ private fun QiblaCompassCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "$degree°",
+                    text = "${bearing.toInt()}°",
                     fontSize = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
