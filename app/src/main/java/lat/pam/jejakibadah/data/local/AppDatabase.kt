@@ -31,7 +31,7 @@ import lat.pam.jejakibadah.data.local.entity.TasbihHistoryEntity
         StreakFreezeEntity::class,
         TasbihHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -82,6 +82,79 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migrasi v2 -> v3 (fix keamanan S4): kolom `userEmail` sebagai pemilik baris
+         * di `ibadah_log` & `streak_freeze`, plus unique index diperluas menjadi
+         * per-pengguna supaya akun berbeda tidak saling menimpa.
+         *
+         * Pola table-rebuild (CREATE baru → salin → DROP → RENAME) — cara standar
+         * SQLite menambah kolom NOT NULL tanpa DEFAULT clause, sehingga struktur
+         * akhir ditulis TEPAT sesuai anotasi entity (validasi skema Room saat
+         * startup cocok persis, tanpa ambiguitas defaultValue).
+         * Baris lama di-backfill '' (tanpa pemilik) — diklaim ke akun pertama yang
+         * login lewat IbadahRepository.klaimDataTanpaPemilik().
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // --- ibadah_log: + userEmail ---
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ibadah_log_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `typeId` INTEGER NOT NULL,
+                        `tanggal` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `jumlah` INTEGER,
+                        `waktuCatat` INTEGER NOT NULL,
+                        `userEmail` TEXT NOT NULL,
+                        FOREIGN KEY(`typeId`) REFERENCES `ibadah_type`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `ibadah_log_new` " +
+                        "(`id`, `typeId`, `tanggal`, `status`, `jumlah`, `waktuCatat`, `userEmail`) " +
+                        "SELECT `id`, `typeId`, `tanggal`, `status`, `jumlah`, `waktuCatat`, '' FROM `ibadah_log`"
+                )
+                db.execSQL("DROP TABLE `ibadah_log`")
+                db.execSQL("ALTER TABLE `ibadah_log_new` RENAME TO `ibadah_log`")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX `index_ibadah_log_typeId_tanggal_userEmail` " +
+                        "ON `ibadah_log` (`typeId`, `tanggal`, `userEmail`)"
+                )
+                db.execSQL("CREATE INDEX `index_ibadah_log_tanggal` ON `ibadah_log` (`tanggal`)")
+
+                // --- streak_freeze: + userEmail ---
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `streak_freeze_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `typeId` INTEGER NOT NULL,
+                        `tahun` INTEGER NOT NULL,
+                        `bulan` INTEGER NOT NULL,
+                        `kuotaTotal` INTEGER NOT NULL,
+                        `kuotaTerpakai` INTEGER NOT NULL,
+                        `userEmail` TEXT NOT NULL,
+                        FOREIGN KEY(`typeId`) REFERENCES `ibadah_type`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `streak_freeze_new` " +
+                        "(`id`, `typeId`, `tahun`, `bulan`, `kuotaTotal`, `kuotaTerpakai`, `userEmail`) " +
+                        "SELECT `id`, `typeId`, `tahun`, `bulan`, `kuotaTotal`, `kuotaTerpakai`, '' FROM `streak_freeze`"
+                )
+                db.execSQL("DROP TABLE `streak_freeze`")
+                db.execSQL("ALTER TABLE `streak_freeze_new` RENAME TO `streak_freeze`")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX `index_streak_freeze_typeId_tahun_bulan_userEmail` " +
+                        "ON `streak_freeze` (`typeId`, `tahun`, `bulan`, `userEmail`)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -89,7 +162,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jejak_ibadah_db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance

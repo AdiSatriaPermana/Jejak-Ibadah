@@ -23,7 +23,8 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
-        Index(value = ["typeId", "tahun", "bulan"], unique = true) // 1 freeze per jenis per bulan
+        // Unik per pengguna (fix keamanan S4): kuota freeze terpisah antar akun.
+        Index(value = ["typeId", "tahun", "bulan", "userEmail"], unique = true) // 1 freeze per jenis per bulan per pengguna
     ]
 )
 data class StreakFreezeEntity(
@@ -33,5 +34,10 @@ data class StreakFreezeEntity(
     val tahun: Int,                // contoh: 2026
     val bulan: Int,                // 1..12
     val kuotaTotal: Int = 2,       // sesuai UI "Streak Freeze (2/2)"
-    val kuotaTerpakai: Int = 0
+    val kuotaTerpakai: Int = 0,
+    /**
+     * Pemilik baris (fix keamanan S4): email akun, "" bila tamu / baris legacy
+     * hasil migrasi v2→v3.
+     */
+    val userEmail: String = ""
 )

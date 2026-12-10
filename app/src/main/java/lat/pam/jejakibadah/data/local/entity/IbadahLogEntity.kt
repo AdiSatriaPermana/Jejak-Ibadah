@@ -15,7 +15,9 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
-        Index(value = ["typeId", "tanggal"], unique = true),
+        // Unik per pengguna (fix keamanan S4): akun berbeda boleh punya log
+        // jenis+tanggal yang sama tanpa saling menimpa.
+        Index(value = ["typeId", "tanggal", "userEmail"], unique = true),
         Index(value = ["tanggal"]) // Mempercepat query heatmap bulanan
     ]
 )
@@ -26,5 +28,10 @@ data class IbadahLogEntity(
     val tanggal: String,       // Format "yyyy-MM-dd" (dihitung mulai Subuh)
     val status: String,        // "SELESAI", "TERLAMBAT", "JEDA", "BELUM"
     val jumlah: Int? = null,   // Untuk tilawah (misal: 2 halaman)
-    val waktuCatat: Long = System.currentTimeMillis()
+    val waktuCatat: Long = System.currentTimeMillis(),
+    /**
+     * Pemilik baris (fix keamanan S4): email akun, "" bila tamu / baris legacy
+     * hasil migrasi v2→v3. Query difilter per email di JejakIbadahDao.
+     */
+    val userEmail: String = ""
 )

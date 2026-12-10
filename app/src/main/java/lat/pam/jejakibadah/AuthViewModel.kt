@@ -23,6 +23,7 @@ data class AuthUiState(
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = (application as JejakIbadahApplication).preferences
+    private val repository = (application as JejakIbadahApplication).ibadahRepository
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -33,6 +34,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             val savedEmail = preferences.userEmail.first()
             val savedName = preferences.userName.first()
             if (masuk && savedEmail.isNotBlank() && savedName.isNotBlank()) {
+                // S4: klaim baris tanpa pemilik ('' — backfill migrasi v2→v3) ke
+                // sesi ini, supaya data lama tetap terlihat setelah upgrade.
+                repository.klaimDataTanpaPemilik(savedEmail)
                 _uiState.value = _uiState.value.copy(
                     currentUser = TursoUserDto(
                         id = 0,
@@ -98,6 +102,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         return@fold
                     }
+                    // S4: klaim baris tanpa pemilik ('' — catatan sesi tamu /
+                    // backfill upgrade) ke akun baru SEBELUM sesi berganti.
+                    repository.klaimDataTanpaPemilik(cleanEmail)
                     if (rememberMe) {
                         preferences.setSession(
                             id = 0,
@@ -199,6 +206,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 TursoClient.updatePasswordInTurso(cleanEmail, upgradedHash)
             }
+
+            // S4: klaim baris tanpa pemilik ('' — backfill upgrade / catatan tamu)
+            // ke akun ini SEBELUM sesi berganti, supaya aliran langsung menampilkan.
+            repository.klaimDataTanpaPemilik(cleanEmail)
 
             if (rememberMe) {
                 preferences.setSession(
@@ -318,6 +329,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        // S4: data lokal TIDAK dihapus — sudah dipisah per akun (kolom userEmail),
+        // akun berikutnya tidak bisa melihatnya, dan data akun ini tetap utuh
+        // saat pemiliknya login lagi.
         viewModelScope.launch { preferences.clearSession() }
         _uiState.value = AuthUiState()
     }
