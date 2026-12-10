@@ -139,55 +139,95 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = TursoClient.fetchUserAuthByEmail(cleanEmail)
-            result.fold(
-                onSuccess = { authPair ->
-                    // Verifikasi PBKDF2 di thread IO — 600k iterasi terlalu berat untuk UI (S6).
-                    val hashTersimpan = authPair?.second
-                    val sandiBenar = hashTersimpan != null && withContext(Dispatchers.IO) {
-                        Security.verifyPassword(password, hashTersimpan)
-                    }
-                    if (authPair != null && sandiBenar) {
-                        val (user, storedHash) = authPair
-                        // Migrasi hash lama saat login sukses: SHA-256 → PBKDF2,
-                        // atau PBKDF2 iterasi lama → standar baru 600k (S6).
-                        if (Security.isLegacyHash(storedHash) || Security.needsIterationUpgrade(storedHash)) {
-                            val upgradedHash = withContext(Dispatchers.IO) {
-                                Security.hashPassword(password, Security.generateSalt())
-                            }
-                            TursoClient.updatePasswordInTurso(cleanEmail, upgradedHash)
-                        }
 
-                        if (rememberMe) {
-                            preferences.setSession(
-                                id = user.id,
-                                email = user.email,
-                                name = user.fullName,
-                                remember = true
-                            )
-                        } else {
-                            preferences.clearSession()
-                        }
-                        _uiState.value = _uiState.value.copy(
-                            isLoading = false,
-                            currentUser = user,
-                            isGuestOffline = false
-                        )
-                    } else {
-                        _uiState.value = _uiState.value.copy(
-                            isLoading = false,
-                            errorMessage = "Email atau kata sandi salah, atau akun belum terdaftar."
-                        )
-                    }
-                },
-                onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        errorMessage = "Gagal terhubung ke server Turso: ${e.message}"
-                    )
+            // Penalti login gagal (S3): tolak sebelum request bila masih terkunci.
+            val terkunci = preferences.loginLockRemainingSeconds()
+            if (terkunci > 0) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Terlalu banyak percobaan gagal. Coba lagi dalam $terkunci detik."
+                )
+                return@launch
+            }
+
+            val pesanGagal = "Email atau kata sandi salah, atau akun belum terdaftar."
+
+            val authPair = TursoClient.fetchUserAuthByEmail(cleanEmail).getOrElse { e ->
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Gagal terhubung ke server Turso: ${e.message}"
+                )
+                return@launch
+            }
+            if (authPair == null) {
+                catatLoginGagal(cleanEmail, pesanGagal)
+                return@launch
+            }
+            val (user, storedHash) = authPair
+
+            // Kandidat hash dihitung client (salt/iterasi dari server), tetapi
+            // PEMBANDINGANNYA di server — fix keamanan S3: mem-bypass verifikasi
+            // lokal dengan patch APK tidak lagi cukup untuk masuk ke akun.
+            val kandidatHash = withContext(Dispatchers.IO) {
+                Security.computeCandidateHash(password, storedHash)
+            }
+            if (kandidatHash == null) {
+                catatLoginGagal(cleanEmail, pesanGagal)
+                return@launch
+            }
+
+            val serverUser = TursoClient.loginUserFromTurso(cleanEmail, kandidatHash).getOrElse { e ->
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Gagal terhubung ke server Turso: ${e.message}"
+                )
+                return@launch
+            }
+            if (serverUser == null) {
+                catatLoginGagal(cleanEmail, pesanGagal)
+                return@launch
+            }
+
+            // Login SAH dikonfirmasi server — reset penalti gagal (S3).
+            preferences.clearLoginFailures()
+
+            // Migrasi hash lama saat login sukses: SHA-256 → PBKDF2,
+            // atau PBKDF2 iterasi lama → standar baru 600k (S6).
+            if (Security.isLegacyHash(storedHash) || Security.needsIterationUpgrade(storedHash)) {
+                val upgradedHash = withContext(Dispatchers.IO) {
+                    Security.hashPassword(password, Security.generateSalt())
                 }
+                TursoClient.updatePasswordInTurso(cleanEmail, upgradedHash)
+            }
+
+            if (rememberMe) {
+                preferences.setSession(
+                    id = user.id,
+                    email = user.email,
+                    name = user.fullName,
+                    remember = true
+                )
+            } else {
+                preferences.clearSession()
+            }
+            _uiState.value = _uiState.value.copy(
+                isLoading = false,
+                currentUser = user,
+                isGuestOffline = false
             )
         }
+    }
+
+    /**
+     * Catat login gagal ke penalti lokal (S3) lalu tampilkan [pesan] —
+     * bila kegagalan mencapai batas, pesan disertai sisa durasi kunci.
+     */
+    private suspend fun catatLoginGagal(email: String, pesan: String) {
+        val sisaKunci = preferences.recordLoginFailure(email)
+        _uiState.value = _uiState.value.copy(
+            isLoading = false,
+            errorMessage = if (sisaKunci > 0) "$pesan Coba lagi dalam $sisaKunci detik." else pesan
+        )
     }
 
     /**

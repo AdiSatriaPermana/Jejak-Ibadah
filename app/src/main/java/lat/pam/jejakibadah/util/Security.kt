@@ -85,6 +85,38 @@ object Security {
         return iterations < ITERATIONS
     }
 
+    /**
+     * Hitung kandidat hash dari [password] memakai salt & iterasi milik [stored]
+     * (fix keamanan S3). String hasilnya identik dengan hash tersimpan di server
+     * HANYA JIKA password benar. Kandidat ini lalu dibandingkan OLEH SERVER
+     * (TursoClient.loginUserFromTurso → WHERE email = ? AND password_hash = ?),
+     * sehingga mem-bypass verifikasi di client tidak lagi cukup untuk masuk akun.
+     * Return null bila format [stored] tidak dikenal.
+     */
+    fun computeCandidateHash(password: String, stored: String): String? {
+        if (!stored.startsWith("$PREFIX$")) {
+            // Legacy SHA-256 polos tanpa salt — hex seperti format tersimpan
+            val bytes = MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+        val parts = stored.split("$")
+        if (parts.size != 4) return null
+        val iterations = parts[1].toIntOrNull() ?: return null
+        val salt = try {
+            Base64.getDecoder().decode(parts[2])
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        val expectedHash = try {
+            Base64.getDecoder().decode(parts[3])
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        val actualHash = pbkdf2(password.toCharArray(), salt, iterations, expectedHash.size * 8)
+        val encoder = Base64.getEncoder()
+        return "$PREFIX$$iterations$${encoder.encodeToString(salt)}$${encoder.encodeToString(actualHash)}"
+    }
+
     private fun pbkdf2(
         password: CharArray,
         salt: ByteArray,

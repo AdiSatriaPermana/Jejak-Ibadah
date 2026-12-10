@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.userDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
@@ -29,6 +31,11 @@ class UserPreferencesRepository(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
         val REMEMBER_ME = booleanPreferencesKey("remember_me")
+
+        // --- Penalti login gagal (fix keamanan S3 — anti-bruteforce lokal) ---
+        val FAILED_LOGIN_EMAIL = stringPreferencesKey("failed_login_email")            // email streak gagal
+        val FAILED_LOGIN_COUNT = intPreferencesKey("failed_login_count")               // gagal berturut utk email tsb
+        val FAILED_LOGIN_LOCKED_UNTIL = longPreferencesKey("failed_login_locked_until") // epoch ms; 0 = bebas
 
         // --- Tampilan & pengaturan ---
         val THEME_MODE = stringPreferencesKey("theme_mode")             // "LIGHT" | "DARK" | "SYSTEM"
@@ -87,6 +94,52 @@ class UserPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.USER_NAME)
             prefs[Keys.IS_LOGGED_IN] = false
             prefs[Keys.REMEMBER_ME] = false
+        }
+    }
+
+    // --- Penalti login gagal (fix keamanan S3 — anti-bruteforce lokal) ---
+
+    /** Sisa durasi kunci login dalam detik; 0 bila tidak terkunci. */
+    suspend fun loginLockRemainingSeconds(): Long {
+        val lockedUntil = context.userDataStore.data.first()[Keys.FAILED_LOGIN_LOCKED_UNTIL] ?: 0L
+        val sisaMs = lockedUntil - System.currentTimeMillis()
+        return if (sisaMs > 0) (sisaMs + 999) / 1000 else 0
+    }
+
+    /**
+     * Catat satu login gagal untuk [email] (streak per email).
+     * Setelah 5 gagal berturut, kunci login sementara — berlaku untuk SEMUA email
+     * selama durasinya (anti-rotate) — durasi menggandakan tiap kegagalan:
+     * 30s → 60s → 120s → 240s → 480s, maks 15 menit.
+     * Return sisa kunci dalam detik (0 bila tidak terkunci).
+     */
+    suspend fun recordLoginFailure(email: String): Long {
+        var sisaDetik = 0L
+        context.userDataStore.edit { prefs ->
+            val emailSebelum = prefs[Keys.FAILED_LOGIN_EMAIL] ?: ""
+            val count = if (emailSebelum == email) (prefs[Keys.FAILED_LOGIN_COUNT] ?: 0) + 1 else 1
+            prefs[Keys.FAILED_LOGIN_EMAIL] = email
+            prefs[Keys.FAILED_LOGIN_COUNT] = count
+
+            if (count >= 5) {
+                val durasiDetik = if (count >= 10) 900L else 30L shl (count - 5)
+                val until = System.currentTimeMillis() + durasiDetik * 1000
+                if (until > (prefs[Keys.FAILED_LOGIN_LOCKED_UNTIL] ?: 0L)) {
+                    prefs[Keys.FAILED_LOGIN_LOCKED_UNTIL] = until
+                }
+            }
+            val sisaMs = (prefs[Keys.FAILED_LOGIN_LOCKED_UNTIL] ?: 0L) - System.currentTimeMillis()
+            sisaDetik = if (sisaMs > 0) (sisaMs + 999) / 1000 else 0
+        }
+        return sisaDetik
+    }
+
+    /** Hapus streak & kunci login — dipanggil saat login berhasil. */
+    suspend fun clearLoginFailures() {
+        context.userDataStore.edit { prefs ->
+            prefs.remove(Keys.FAILED_LOGIN_EMAIL)
+            prefs.remove(Keys.FAILED_LOGIN_COUNT)
+            prefs[Keys.FAILED_LOGIN_LOCKED_UNTIL] = 0L
         }
     }
 
