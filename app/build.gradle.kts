@@ -34,6 +34,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Fix keamanan S9: TURSO_HTTP_URL = URL proxy Cloudflare Worker, dan
+        // TURSO_AUTH_TOKEN kini berisi APP_KEY (bukan token database Turso).
+        // Token Turso yang asli hanya hidup sebagai secret server di worker —
+        // jangan pernah mengisinya di local.properties.
         val tursoUrl = localProperties.getProperty("TURSO_HTTP_URL") ?: ""
         val tursoToken = localProperties.getProperty("TURSO_AUTH_TOKEN") ?: ""
         buildConfigField("String", "TURSO_HTTP_URL", "\"$tursoUrl\"")

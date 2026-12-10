@@ -46,9 +46,10 @@
 
 # --- Json/org.json: JSONObject dari framework Android, tidak perlu aturan ---
 
-# --- Catatan S7 (jujur) ---
+# --- Catatan S7 + S9 (jujur) ---
 # R8 MENGHAPUS & MENGUBAH NAMA kode, tetapi TAK mengenkripsi string literal.
 # Nilai BuildConfig.TURSO_AUTH_TOKEN tetap terbaca sebagai string di dex —
-# mitigasi penuh untuk temuan #1 butuh keputusan arsitektural (Item 1:
-# pindahkan kredensial ke backend). R8 di sini menaikkan barier
-# reverse-engineering, bukan menghapus masalahnya.
+# sejak S9 nilai itu bukan lagi kredensial database: token Turso asli hanya
+# hidup sebagai secret server di proxy Cloudflare Worker (lihat proxy/), dan
+# APK hanya membawa app key yang dibatasi allowlist SQL + rate-limit login
+# server-side. R8 tetap menaikkan barier reverse-engineering di sini.

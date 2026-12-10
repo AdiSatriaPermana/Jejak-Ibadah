@@ -27,8 +27,12 @@ data class TursoIbadahLogDto(
 )
 
 object TursoClient {
+    // Fix keamanan S9: TURSO_HTTP_URL menunjuk proxy Cloudflare Worker, dan
+    // BuildConfig.TURSO_AUTH_TOKEN kini berisi APP_KEY — bukan token database.
+    // Token Turso yang asli hanya hidup sebagai secret di worker; setiap request
+    // membawa header X-App-Key, dan worker menegakkan allowlist SQL + rate-limit.
     private val TURSO_HTTP_URL: String = BuildConfig.TURSO_HTTP_URL
-    private val TURSO_AUTH_TOKEN: String = BuildConfig.TURSO_AUTH_TOKEN
+    private val APP_KEY: String = BuildConfig.TURSO_AUTH_TOKEN
 
     /**
      * Cek apakah email sudah terdaftar di `app_users`.
@@ -39,7 +43,7 @@ object TursoClient {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("X-App-Key", APP_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -102,7 +106,7 @@ object TursoClient {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("X-App-Key", APP_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -171,7 +175,7 @@ object TursoClient {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("X-App-Key", APP_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -239,7 +243,7 @@ object TursoClient {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("X-App-Key", APP_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -308,7 +312,7 @@ object TursoClient {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                setRequestProperty("X-App-Key", APP_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -358,7 +362,7 @@ object TursoClient {
                 val url = URL("$TURSO_HTTP_URL/v2/pipeline")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    setRequestProperty("Authorization", "Bearer $TURSO_AUTH_TOKEN")
+                    setRequestProperty("X-App-Key", APP_KEY)
                     setRequestProperty("Content-Type", "application/json")
                     connectTimeout = 8000
                     readTimeout = 8000
