@@ -35,6 +35,9 @@ class SalatPreferences(context: Context) {
     private val _modeAzan = MutableStateFlow(getModeAzanSync())
     val modeAzan: StateFlow<String> = _modeAzan.asStateFlow()
 
+    private val _gpsAuto = MutableStateFlow(getGpsAutoSync())
+    val gpsAuto: StateFlow<Boolean> = _gpsAuto.asStateFlow()
+
     fun getNamaKotaSync(): String = prefs.getString(KEY_NAMA_KOTA, "Bandung, ID") ?: "Bandung, ID"
     fun getLatitudeSync(): Double = Double.fromBits(prefs.getLong(KEY_LATITUDE, (-6.9175).toRawBits()))
     fun getLongitudeSync(): Double = Double.fromBits(prefs.getLong(KEY_LONGITUDE, (107.6191).toRawBits()))
@@ -43,6 +46,7 @@ class SalatPreferences(context: Context) {
     fun getPengingatPuasaSync(): Boolean = prefs.getBoolean(KEY_PUASA, true)
     fun getAudioAzanSync(): String = prefs.getString(KEY_AUDIO_AZAN, "azan_makkah") ?: "azan_makkah"
     fun getModeAzanSync(): String = prefs.getString(KEY_MODE_AZAN, MODE_SUARA_ADZAN) ?: MODE_SUARA_ADZAN
+    fun getGpsAutoSync(): Boolean = prefs.getBoolean(KEY_GPS_AUTO, true)
 
     fun simpanLokasi(kota: String, lat: Double, lon: Double) {
         prefs.edit()
@@ -80,6 +84,11 @@ class SalatPreferences(context: Context) {
         _modeAzan.value = mode
     }
 
+    fun simpanGpsAuto(aktif: Boolean) {
+        prefs.edit().putBoolean(KEY_GPS_AUTO, aktif).apply()
+        _gpsAuto.value = aktif
+    }
+
     companion object {
         // Mode notifikasi azan — disimpan di SharedPreferences, bukan state lokal,
         // supaya pilihan user tetap berlaku setelah aplikasi ditutup.
@@ -95,5 +104,6 @@ class SalatPreferences(context: Context) {
         private const val KEY_PUASA = "pengingat_puasa"
         private const val KEY_AUDIO_AZAN = "audio_azan"
         private const val KEY_MODE_AZAN = "mode_azan"
+        private const val KEY_GPS_AUTO = "gps_auto"
     }
 }

@@ -92,7 +92,7 @@ fun SettingsScreen(
     val sunnahFastingReminder by salatPrefs.pengingatPuasa.collectAsState()
     val selectedAzanAudio by salatPrefs.audioAzan.collectAsState()
 
-    var gpsAuto by remember { mutableStateOf(true) }
+    val gpsAuto by salatPrefs.gpsAuto.collectAsState()
     // Mode azan dibaca dari SalatPreferences (persisten) supaya tidak reset saat aplikasi ditutup
     val azanMode by salatPrefs.modeAzan.collectAsState()
     // Koreksi Hijriah disimpan di DataStore (bukan state lokal) supaya KiblatScreen ikut terpengaruh
@@ -304,8 +304,9 @@ fun SettingsScreen(
                             iconBg = iconContainerBg,
                             iconBorder = iconContainerBorder,
                             onClick = {
-                                gpsAuto = !gpsAuto
-                                if (gpsAuto) {
+                                val gpsBaru = !gpsAuto
+                                salatPrefs.simpanGpsAuto(gpsBaru)
+                                if (gpsBaru) {
                                     coroutineScope.launch {
                                         val loc = locationTracker.ambilLokasiTerakhir()
                                         azanScheduler.jadwalkanSemuaHarian()
