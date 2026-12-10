@@ -42,9 +42,16 @@ android {
 
     buildTypes {
         release {
+            // Fix keamanan S7: R8/minify aktif di release — shrink + obfuscate
+            // (nama class/method diacak) supaya hasil reverse-engineering APK jauh
+            // lebih sulit. Aturan keep tambahan ada di proguard-rules.pro.
             optimization {
-                enable = false
+                enable = true
             }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
