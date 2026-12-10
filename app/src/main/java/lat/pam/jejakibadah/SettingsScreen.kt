@@ -118,9 +118,9 @@ fun SettingsScreen(
 
     // Mapping kode mode (disimpan) <-> label yang ditampilkan ke user
     fun labelDariMode(mode: String) = when (mode) {
-        SalatPreferences.MODE_TAKBIR -> "Takbir Singkat"
-        SalatPreferences.MODE_GETAR -> "Getar Saja"
-        else -> "Azan Penuh"
+        SalatPreferences.MODE_GETAR -> "Getar"
+        SalatPreferences.MODE_MATI -> "Mati"
+        else -> "Suara Adzan"
     }
     val labelModeAzan = labelDariMode(azanMode)
 
@@ -442,9 +442,9 @@ fun SettingsScreen(
                             iconBorder = iconContainerBorder,
                             onClick = {
                                 val modeBaru = when (azanMode) {
-                                    SalatPreferences.MODE_AZAN_PENUH -> SalatPreferences.MODE_TAKBIR
-                                    SalatPreferences.MODE_TAKBIR -> SalatPreferences.MODE_GETAR
-                                    else -> SalatPreferences.MODE_AZAN_PENUH
+                                    SalatPreferences.MODE_SUARA_ADZAN -> SalatPreferences.MODE_GETAR
+                                    SalatPreferences.MODE_GETAR -> SalatPreferences.MODE_MATI
+                                    else -> SalatPreferences.MODE_SUARA_ADZAN
                                 }
                                 salatPrefs.simpanModeAzan(modeBaru)
                                 azanScheduler.jadwalkanSemuaHarian()
@@ -487,7 +487,7 @@ fun SettingsScreen(
                                     context.sendBroadcast(testIntent)
                                     statusToastMessage = when (azanMode) {
                                         SalatPreferences.MODE_GETAR -> "Menguji notifikasi getar (tanpa suara azan)"
-                                        SalatPreferences.MODE_TAKBIR -> "Menguji takbir singkat: $labelAudioAktif"
+                                        SalatPreferences.MODE_MATI -> "Menguji notifikasi senyap (tanpa suara & getar)"
                                         else -> "Menguji notifikasi & suara: $labelAudioAktif"
                                     }
                                 },

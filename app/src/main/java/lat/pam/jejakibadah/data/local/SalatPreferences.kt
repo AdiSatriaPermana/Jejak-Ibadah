@@ -42,7 +42,7 @@ class SalatPreferences(context: Context) {
     fun getIhtiyatiSync(): Int = prefs.getInt(KEY_IHTIYATI, 2)
     fun getPengingatPuasaSync(): Boolean = prefs.getBoolean(KEY_PUASA, true)
     fun getAudioAzanSync(): String = prefs.getString(KEY_AUDIO_AZAN, "azan_makkah") ?: "azan_makkah"
-    fun getModeAzanSync(): String = prefs.getString(KEY_MODE_AZAN, MODE_AZAN_PENUH) ?: MODE_AZAN_PENUH
+    fun getModeAzanSync(): String = prefs.getString(KEY_MODE_AZAN, MODE_SUARA_ADZAN) ?: MODE_SUARA_ADZAN
 
     fun simpanLokasi(kota: String, lat: Double, lon: Double) {
         prefs.edit()
@@ -83,9 +83,10 @@ class SalatPreferences(context: Context) {
     companion object {
         // Mode notifikasi azan — disimpan di SharedPreferences, bukan state lokal,
         // supaya pilihan user tetap berlaku setelah aplikasi ditutup.
-        const val MODE_AZAN_PENUH = "AZAN"
-        const val MODE_TAKBIR = "TAKBIR"
+        // Nilai "AZAN"/"GETAR" dipertahankan agar kompatibel dengan yang sudah tersimpan.
+        const val MODE_SUARA_ADZAN = "AZAN"
         const val MODE_GETAR = "GETAR"
+        const val MODE_MATI = "MATI"
         private const val KEY_NAMA_KOTA = "nama_kota"
         private const val KEY_LATITUDE = "latitude"
         private const val KEY_LONGITUDE = "longitude"

@@ -12,8 +12,6 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -42,21 +40,18 @@ class AzanReceiver : BroadcastReceiver() {
         val prefs = SalatPreferences(context)
         val modeNotifikasi = prefs.getModeAzanSync()
 
-        tampilkanNotifikasi(context, waktuSalat, isTest)
+        tampilkanNotifikasi(context, waktuSalat, isTest, modeNotifikasi)
 
-        val pilihanAudio = prefs.getAudioAzanSync()
         when (modeNotifikasi) {
             SalatPreferences.MODE_GETAR -> {
-                // Getar saja: notifikasi + getaran channel, tanpa audio azan
+                // Getar: hanya notifikasi + getaran (channel getar, tanpa suara), tanpa audio azan
             }
-            SalatPreferences.MODE_TAKBIR -> {
-                // Takbir singkat: putar azan terpilih lalu hentikan setelah beberapa detik
-                putarAudioAzan(context, waktuSalat, pilihanAudio)
-                Handler(Looper.getMainLooper()).postDelayed({ hentikanAudio() }, TAKBIR_DURASI_MS)
+            SalatPreferences.MODE_MATI -> {
+                // Mati: notifikasi senyap (channel senyap, tanpa suara & tanpa getar)
             }
             else -> {
-                // Azan penuh: putar audio azan sampai selesai
-                putarAudioAzan(context, waktuSalat, pilihanAudio)
+                // Suara adzan: putar audio azan sampai selesai
+                putarAudioAzan(context, waktuSalat, prefs.getAudioAzanSync())
             }
         }
 
@@ -65,7 +60,12 @@ class AzanReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun tampilkanNotifikasi(context: Context, waktuSalat: String, isTest: Boolean) {
+    private fun tampilkanNotifikasi(
+        context: Context,
+        waktuSalat: String,
+        isTest: Boolean,
+        mode: String
+    ) {
         buatNotificationChannel(context)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -103,7 +103,7 @@ class AzanReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelIdFor(mode))
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(judulNotif)
             .setContentText("Hayya 'alas-salah — Mari dirikan salat $namaSalatFormatted tepat waktu.")
@@ -111,24 +111,66 @@ class AzanReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(android.R.drawable.ic_media_pause, "Hentikan Azan", stopPendingIntent)
+            .apply {
+                // Aksi "Hentikan Azan" hanya relevan saat audio azan diputar (mode Suara Adzan)
+                if (mode == SalatPreferences.MODE_SUARA_ADZAN) {
+                    addAction(android.R.drawable.ic_media_pause, "Hentikan Azan", stopPendingIntent)
+                }
+            }
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
     }
 
+    /** Pilih channel notifikasi sesuai mode: getar & senyap memakai channel khusus tanpa suara. */
+    private fun channelIdFor(mode: String) = when (mode) {
+        SalatPreferences.MODE_GETAR -> CHANNEL_ID_GETAR
+        SalatPreferences.MODE_MATI -> CHANNEL_ID_SENYAP
+        else -> CHANNEL_ID
+    }
+
     private fun buatNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Pengingat Azan & Jadwal Salat",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notifikasi dan suara azan saat masuk waktu salat"
-                enableVibration(true)
-            }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+
+            // Channel utama (mode Suara Adzan): getar aktif, kebisingan mengikuti setelan channel
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Pengingat Azan & Jadwal Salat",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Notifikasi dan suara azan saat masuk waktu salat"
+                    enableVibration(true)
+                }
+            )
+
+            // Channel getar (mode Getar): tanpa suara, hanya getaran
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID_GETAR,
+                    "Pengingat Salat — Getar",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Notifikasi masuk waktu salat dengan getar saja (tanpa suara)"
+                    setSound(null, null)
+                    enableVibration(true)
+                    setVibrationPattern(longArrayOf(0, 400, 200, 400))
+                }
+            )
+
+            // Channel senyap (mode Mati): tanpa suara & tanpa getar, hanya muncul di status bar
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID_SENYAP,
+                    "Pengingat Salat — Senyap",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Notifikasi masuk waktu salat senyap (tanpa suara dan getar)"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
         }
     }
 
@@ -138,8 +180,9 @@ class AzanReceiver : BroadcastReceiver() {
         const val ACTION_AZAN_ALARM = "lat.pam.jejakibadah.ACTION_AZAN_ALARM"
         const val ACTION_STOP_AZAN = "lat.pam.jejakibadah.ACTION_STOP_AZAN"
         private const val CHANNEL_ID = "channel_azan_salat"
+        private const val CHANNEL_ID_GETAR = "channel_azan_getar"
+        private const val CHANNEL_ID_SENYAP = "channel_azan_senyap"
         private const val NOTIFICATION_ID = 2026
-        private const val TAKBIR_DURASI_MS = 6000L
 
         private var mediaPlayer: MediaPlayer? = null
 
