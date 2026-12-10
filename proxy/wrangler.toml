@@ -1,0 +1,14 @@
+# Konfigurasi Cloudflare Worker — JejakIbadah API (proxy Turso, fix S9/Item 1).
+#
+# SECRET TIDAK BOLEH DI SINI. Pakai:
+#   npx wrangler secret put TURSO_TOKEN   <- token database Turso asli
+#   npx wrangler secret put APP_KEY       <- app key yang dibawa APK
+# Lihat proxy/README.md untuk langkah lengkap.
+
+name = "jejak-ibadah-api"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+# URL dasar Turso — bukan secret (hanya endpoint HTTP database).
+[vars]
+TURSO_HTTP_URL = "https://jejak-ibadah-allprmn.aws-ap-southeast-1.turso.io"

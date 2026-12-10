@@ -15,3 +15,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Proxy Cloudflare Workers (S9)
+proxy/node_modules/
+proxy/.wrangler/
+proxy/.dev.vars
