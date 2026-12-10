@@ -32,6 +32,9 @@ class SalatPreferences(context: Context) {
     private val _audioAzan = MutableStateFlow(getAudioAzanSync())
     val audioAzan: StateFlow<String> = _audioAzan.asStateFlow()
 
+    private val _modeAzan = MutableStateFlow(getModeAzanSync())
+    val modeAzan: StateFlow<String> = _modeAzan.asStateFlow()
+
     fun getNamaKotaSync(): String = prefs.getString(KEY_NAMA_KOTA, "Bandung, ID") ?: "Bandung, ID"
     fun getLatitudeSync(): Double = Double.fromBits(prefs.getLong(KEY_LATITUDE, (-6.9175).toRawBits()))
     fun getLongitudeSync(): Double = Double.fromBits(prefs.getLong(KEY_LONGITUDE, (107.6191).toRawBits()))
@@ -39,6 +42,7 @@ class SalatPreferences(context: Context) {
     fun getIhtiyatiSync(): Int = prefs.getInt(KEY_IHTIYATI, 2)
     fun getPengingatPuasaSync(): Boolean = prefs.getBoolean(KEY_PUASA, true)
     fun getAudioAzanSync(): String = prefs.getString(KEY_AUDIO_AZAN, "azan_makkah") ?: "azan_makkah"
+    fun getModeAzanSync(): String = prefs.getString(KEY_MODE_AZAN, MODE_AZAN_PENUH) ?: MODE_AZAN_PENUH
 
     fun simpanLokasi(kota: String, lat: Double, lon: Double) {
         prefs.edit()
@@ -71,7 +75,17 @@ class SalatPreferences(context: Context) {
         _audioAzan.value = resName
     }
 
+    fun simpanModeAzan(mode: String) {
+        prefs.edit().putString(KEY_MODE_AZAN, mode).apply()
+        _modeAzan.value = mode
+    }
+
     companion object {
+        // Mode notifikasi azan — disimpan di SharedPreferences, bukan state lokal,
+        // supaya pilihan user tetap berlaku setelah aplikasi ditutup.
+        const val MODE_AZAN_PENUH = "AZAN"
+        const val MODE_TAKBIR = "TAKBIR"
+        const val MODE_GETAR = "GETAR"
         private const val KEY_NAMA_KOTA = "nama_kota"
         private const val KEY_LATITUDE = "latitude"
         private const val KEY_LONGITUDE = "longitude"
@@ -79,5 +93,6 @@ class SalatPreferences(context: Context) {
         private const val KEY_IHTIYATI = "ihtiyati_menit"
         private const val KEY_PUASA = "pengingat_puasa"
         private const val KEY_AUDIO_AZAN = "audio_azan"
+        private const val KEY_MODE_AZAN = "mode_azan"
     }
 }

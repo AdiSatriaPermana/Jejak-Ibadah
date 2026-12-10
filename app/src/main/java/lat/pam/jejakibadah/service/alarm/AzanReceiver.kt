@@ -12,6 +12,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -35,13 +37,27 @@ class AzanReceiver : BroadcastReceiver() {
 
         val waktuSalat = intent.getStringExtra(EXTRA_WAKTU_SALAT) ?: "MAGRIB"
         val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
-        val modeNotifikasi = intent.getStringExtra(EXTRA_MODE_NOTIFIKASI) ?: "DENGAN_AUDIO"
+        // Mode dibaca langsung dari preferensi saat alarm berbunyi, sehingga perubahan
+        // mode di Pengaturan langsung berlaku untuk alarm yang sudah terjadwal.
+        val prefs = SalatPreferences(context)
+        val modeNotifikasi = prefs.getModeAzanSync()
 
         tampilkanNotifikasi(context, waktuSalat, isTest)
 
-        if (modeNotifikasi != "NOTIFIKASI_SAJA" && modeNotifikasi != "SENYAP") {
-            val pilihanAudio = SalatPreferences(context).getAudioAzanSync()
-            putarAudioAzan(context, waktuSalat, pilihanAudio)
+        val pilihanAudio = prefs.getAudioAzanSync()
+        when (modeNotifikasi) {
+            SalatPreferences.MODE_GETAR -> {
+                // Getar saja: notifikasi + getaran channel, tanpa audio azan
+            }
+            SalatPreferences.MODE_TAKBIR -> {
+                // Takbir singkat: putar azan terpilih lalu hentikan setelah beberapa detik
+                putarAudioAzan(context, waktuSalat, pilihanAudio)
+                Handler(Looper.getMainLooper()).postDelayed({ hentikanAudio() }, TAKBIR_DURASI_MS)
+            }
+            else -> {
+                // Azan penuh: putar audio azan sampai selesai
+                putarAudioAzan(context, waktuSalat, pilihanAudio)
+            }
         }
 
         if (!isTest) {
@@ -118,12 +134,12 @@ class AzanReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_WAKTU_SALAT = "extra_waktu_salat"
-        const val EXTRA_MODE_NOTIFIKASI = "extra_mode_notifikasi"
         const val EXTRA_IS_TEST = "extra_is_test"
         const val ACTION_AZAN_ALARM = "lat.pam.jejakibadah.ACTION_AZAN_ALARM"
         const val ACTION_STOP_AZAN = "lat.pam.jejakibadah.ACTION_STOP_AZAN"
         private const val CHANNEL_ID = "channel_azan_salat"
         private const val NOTIFICATION_ID = 2026
+        private const val TAKBIR_DURASI_MS = 6000L
 
         private var mediaPlayer: MediaPlayer? = null
 

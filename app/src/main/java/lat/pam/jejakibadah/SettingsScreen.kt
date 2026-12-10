@@ -93,7 +93,8 @@ fun SettingsScreen(
     val selectedAzanAudio by salatPrefs.audioAzan.collectAsState()
 
     var gpsAuto by remember { mutableStateOf(true) }
-    var azanMode by remember { mutableStateOf("Azan Penuh") }
+    // Mode azan dibaca dari SalatPreferences (persisten) supaya tidak reset saat aplikasi ditutup
+    val azanMode by salatPrefs.modeAzan.collectAsState()
     // Koreksi Hijriah disimpan di DataStore (bukan state lokal) supaya KiblatScreen ikut terpengaruh
     val hijriCorrection by preferences.hijriCorrection.collectAsState(initial = 0)
 
@@ -114,6 +115,14 @@ fun SettingsScreen(
 
     val labelAudioAktif = daftarAudioAzan.firstOrNull { it.first == selectedAzanAudio }?.second
         ?: "Makkah Al-Mukarramah"
+
+    // Mapping kode mode (disimpan) <-> label yang ditampilkan ke user
+    fun labelDariMode(mode: String) = when (mode) {
+        SalatPreferences.MODE_TAKBIR -> "Takbir Singkat"
+        SalatPreferences.MODE_GETAR -> "Getar Saja"
+        else -> "Azan Penuh"
+    }
+    val labelModeAzan = labelDariMode(azanMode)
 
     // State BottomSheet Konfirmasi & Info
     var showAzanPickerSheet by remember { mutableStateOf(false) }
@@ -426,19 +435,20 @@ fun SettingsScreen(
                             icon = Icons.Rounded.Notifications,
                             title = "Mode Notifikasi Azan",
                             subtitle = "Subuh, Zuhur, Asar, Magrib, Isya",
-                            badgeText = azanMode,
+                            badgeText = labelModeAzan,
                             isPillBadge = false,
                             isDark = isDark,
                             iconBg = iconContainerBg,
                             iconBorder = iconContainerBorder,
                             onClick = {
-                                azanMode = when (azanMode) {
-                                    "Azan Penuh" -> "Takbir Singkat"
-                                    "Takbir Singkat" -> "Getar Saja"
-                                    else -> "Azan Penuh"
+                                val modeBaru = when (azanMode) {
+                                    SalatPreferences.MODE_AZAN_PENUH -> SalatPreferences.MODE_TAKBIR
+                                    SalatPreferences.MODE_TAKBIR -> SalatPreferences.MODE_GETAR
+                                    else -> SalatPreferences.MODE_AZAN_PENUH
                                 }
+                                salatPrefs.simpanModeAzan(modeBaru)
                                 azanScheduler.jadwalkanSemuaHarian()
-                                statusToastMessage = "Mode azan diubah ke $azanMode"
+                                statusToastMessage = "Mode azan diubah ke ${labelDariMode(modeBaru)}"
                             }
                         )
 
@@ -475,7 +485,11 @@ fun SettingsScreen(
                                         putExtra(AzanReceiver.EXTRA_IS_TEST, true)
                                     }
                                     context.sendBroadcast(testIntent)
-                                    statusToastMessage = "Menguji notifikasi & suara: $labelAudioAktif"
+                                    statusToastMessage = when (azanMode) {
+                                        SalatPreferences.MODE_GETAR -> "Menguji notifikasi getar (tanpa suara azan)"
+                                        SalatPreferences.MODE_TAKBIR -> "Menguji takbir singkat: $labelAudioAktif"
+                                        else -> "Menguji notifikasi & suara: $labelAudioAktif"
+                                    }
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
