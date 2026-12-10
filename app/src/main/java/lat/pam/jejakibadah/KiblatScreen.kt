@@ -50,7 +50,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import lat.pam.jejakibadah.data.local.SalatPreferences
 import lat.pam.jejakibadah.data.preferences.UserPreferencesRepository
+import lat.pam.jejakibadah.service.location.LocationTracker
 import lat.pam.jejakibadah.service.location.QiblaCalculator
 import lat.pam.jejakibadah.service.sensor.CompassSensorManager
 import lat.pam.jejakibadah.ui.theme.*
@@ -74,17 +76,34 @@ fun KiblatScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // Preferensi dari DataStore (Dev B)
+    // Koreksi hari hijriah dari DataStore (ditulis oleh Settings)
     val prefsRepo = remember { UserPreferencesRepository(context) }
-    val savedKota by prefsRepo.kota.collectAsState(initial = "")
-    val savedLat by prefsRepo.latitude.collectAsState(initial = "")
-    val savedLon by prefsRepo.longitude.collectAsState(initial = "")
     val hijriCorrection by prefsRepo.hijriCorrection.collectAsState(initial = 0)
 
-    // Default koordinat Bandung jika pengguna belum mengatur lokasi di Settings
-    val activeLat = savedLat.toDoubleOrNull() ?: -6.9175
-    val activeLon = savedLon.toDoubleOrNull() ?: 107.6191
-    val activeCityLabel = savedKota.ifBlank { "Bandung, Jawa Barat" }
+    // Lokasi dari SalatPreferences — sumber yang sama dengan jadwal salat
+    val salatPrefs = remember { SalatPreferences(context) }
+    val locationTracker = remember { LocationTracker(context) }
+    val savedKota by salatPrefs.namaKota.collectAsState()
+    val savedLat by salatPrefs.latitude.collectAsState()
+    val savedLon by salatPrefs.longitude.collectAsState()
+    val gpsAuto by salatPrefs.gpsAuto.collectAsState()
+
+    // Koordinat segar dari GPS (sekali saat layar dibuka, bila mode otomatis & izin ada)
+    var freshCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var freshCity by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(gpsAuto) {
+        if (gpsAuto && locationTracker.hasLocationPermission()) {
+            freshCoords = locationTracker.ambilLokasiTerakhir()
+            // StateFlow SalatPreferences di instance lain tidak ikut ter-update,
+            // jadi baca ulang nama kota langsung dari SharedPreferences.
+            if (freshCoords != null) freshCity = salatPrefs.getNamaKotaSync()
+        }
+    }
+
+    // Fallback akhir: koordinat default Bandung bila belum pernah ada lokasi
+    val activeLat = freshCoords?.first ?: savedLat
+    val activeLon = freshCoords?.second ?: savedLon
+    val activeCityLabel = freshCity ?: savedKota.ifBlank { "Bandung, Jawa Barat" }
 
     // Hitung arah & jarak kiblat nyata
     val qiblaInfo = remember(activeLat, activeLon) {
