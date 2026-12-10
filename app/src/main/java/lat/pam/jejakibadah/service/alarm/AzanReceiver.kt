@@ -112,8 +112,9 @@ class AzanReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
             .apply {
-                // Aksi "Hentikan Azan" hanya relevan saat audio azan diputar (mode Suara Adzan)
-                if (mode == SalatPreferences.MODE_SUARA_ADZAN) {
+                // Aksi "Hentikan Azan" hanya relevan saat audio azan diputar,
+                // yaitu mode apa pun selain Getar & Mati (sinkron dengan cabang when di atas)
+                if (mode != SalatPreferences.MODE_GETAR && mode != SalatPreferences.MODE_MATI) {
                     addAction(android.R.drawable.ic_media_pause, "Hentikan Azan", stopPendingIntent)
                 }
             }
