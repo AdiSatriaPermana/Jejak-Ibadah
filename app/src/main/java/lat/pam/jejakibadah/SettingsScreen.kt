@@ -126,9 +126,7 @@ fun SettingsScreen(
 
     // State BottomSheet Konfirmasi & Info
     var showAzanPickerSheet by remember { mutableStateOf(false) }
-    var showResetSheet by remember { mutableStateOf(false) }
     var showAntiDelaySheet by remember { mutableStateOf(false) }
-    var showLogoutSheet by remember { mutableStateOf(false) }
     var statusToastMessage by remember { mutableStateOf<String?>(null) }
 
     val activeAccent = if (isDark) BrandCyan else BrandBlue
@@ -238,7 +236,10 @@ fun SettingsScreen(
                         isLoggedIn = isSignedIn,
                         fullName = userNameSesi,
                         email = emailAkun ?: userEmailSesi,
-                        onLogout = { showLogoutSheet = true },
+                        onLogout = {
+                            onLogout()
+                            statusToastMessage = "Berhasil keluar. Kini menggunakan Mode Offline Lokal."
+                        },
                         onOpenLogin = onOpenLogin
                     )
                 }
@@ -668,7 +669,12 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        onClearAllData = { showResetSheet = true },
+                        onClearAllData = {
+                            scope.launch {
+                                repository.hapusSemuaData()
+                                statusToastMessage = "Semua data ibadah lokal berhasil direset."
+                            }
+                        },
                         onShowAboutInfo = {
                             statusToastMessage = "Jejak Ibadah v1.0.0 — Bebas iklan & privasi terjaga."
                         }
@@ -825,68 +831,6 @@ fun SettingsScreen(
         }
     }
 
-    // BottomSheet Konfirmasi Keluar Akun
-    if (showLogoutSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showLogoutSheet = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = "Keluar dari Akun?",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Aplikasi akan beralih ke Mode Offline Lokal. Catatan ibadah yang sudah tersimpan di perangkat tetap aman.",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showLogoutSheet = false },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text("Batal", fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
-                        onClick = {
-                            showLogoutSheet = false
-                            onLogout()
-                            statusToastMessage = "Berhasil keluar. Kini menggunakan Mode Offline Lokal."
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFDC2626),
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text("Keluar Akun", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-
     // BottomSheet Panduan Anti-Delay Notifikasi
     if (showAntiDelaySheet) {
         ModalBottomSheet(
@@ -939,70 +883,6 @@ fun SettingsScreen(
                         .height(46.dp)
                 ) {
                     Text("Mengerti", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-
-    // BottomSheet Konfirmasi Hapus Semua Data
-    if (showResetSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showResetSheet = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = "Hapus Semua Data?",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Seluruh catatan salat harian, statistik streak, dan progres dzikir lokal akan dihapus permanen.",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showResetSheet = false },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text("Batal", fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
-                        onClick = {
-                            showResetSheet = false
-                            scope.launch {
-                                repository.hapusSemuaData()
-                                statusToastMessage = "Semua data ibadah lokal berhasil direset."
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFDC2626),
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text("Hapus Permanen", fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         }
