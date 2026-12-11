@@ -257,13 +257,6 @@ fun KiblatScreen(
                                 .padding(end = 8.dp)
                         ) {
                             Text(
-                                text = "AKURASI SENSOR",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
-                                color = if (isDarkTheme) BrandCyan else BrandBlue
-                            )
-                            Text(
                                 text = "Arah Kiblat & Kalender",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
@@ -431,20 +424,12 @@ fun KiblatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(BrandBlue.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Explore,
-                                contentDescription = null,
-                                tint = if (isDarkTheme) BrandCyan else BrandBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Explore,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) BrandCyan else BrandBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Column {
                             Text(
                                 text = "Kalibrasi Sensor Kompas",
@@ -664,33 +649,24 @@ private fun QiblaCompassCard(
                     )
                 }
 
-                // Penanda Target Ka'bah
+                // Penanda Target Ka'bah — ikon polos tanpa tile berwarna
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 18.dp, top = 16.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(BrandBlue)
-                            .border(2.dp, activeAccent.copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocationOn,
-                            contentDescription = "Ka'bah",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.LocationOn,
+                        contentDescription = "Ka'bah",
+                        tint = activeAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
-                        text = "KA'BAH",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = activeAccent,
+                        text = "Ka'bah",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -940,11 +916,11 @@ private fun HijriCalendarCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "PENANGGALAN ISLAM",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                        color = activeAccent
+                        text = "Penanggalan Islam",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = hijriTitle,
@@ -1008,9 +984,9 @@ private fun HijriCalendarCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = cell.dayName.uppercase(),
+                            text = cell.dayName,
                             fontSize = 10.sp,
-                            fontWeight = if (cell.isWeekend) FontWeight.ExtraBold else FontWeight.Bold,
+                            fontWeight = if (cell.isWeekend) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (cell.isWeekend) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -1071,19 +1047,13 @@ private fun HijriCalendarCard(
                     icon = Icons.Rounded.Star,
                     iconTint = if (isDark) AmberDark else AmberLight,
                     title = "Puasa Sunnah Senin & Kamis",
-                    subtitle = "Setiap pekan • Sunnah Muakkadah",
-                    badge = "Sunnah",
-                    isPrimaryBadge = true,
-                    isDark = isDark
+                    subtitle = "Setiap pekan • Sunnah Muakkadah"
                 )
                 AgendaItemRow(
                     icon = Icons.Rounded.AutoAwesome,
                     iconTint = activeAccent,
                     title = "Puasa Ayyamul Bidh",
-                    subtitle = "Tanggal 13, 14, 15 setiap bulan Hijriah",
-                    badge = "Sunnah",
-                    isPrimaryBadge = false,
-                    isDark = isDark
+                    subtitle = "Tanggal 13, 14, 15 setiap bulan Hijriah"
                 )
             }
         }
@@ -1095,14 +1065,11 @@ private fun AgendaItemRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
-    subtitle: String,
-    badge: String,
-    isPrimaryBadge: Boolean,
-    isDark: Boolean
+    subtitle: String
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) DarkCanvas else Color(0xFFF8FAFC),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
     ) {
         Row(
@@ -1112,20 +1079,13 @@ private fun AgendaItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            // Ikon polos — tanpa tile berwarna (declutter Ruang Tenang)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(17.dp)
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1138,27 +1098,6 @@ private fun AgendaItemRow(
                     text = subtitle,
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        1.dp,
-                        if (isPrimaryBadge) BrandCyan.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline,
-                        CircleShape
-                    )
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = badge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isPrimaryBadge) (if (isDark) BrandCyan else BrandBlue) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false
                 )
             }
         }

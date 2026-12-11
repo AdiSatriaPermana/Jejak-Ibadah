@@ -162,42 +162,27 @@ fun DzikirScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            onClick = { isLargeText = !isLargeText },
-                            shape = CircleShape,
-                            color = if (isLargeText) BrandBlue else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "Aa",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isLargeText) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Toggle ukuran huruf — teks polos, biru hanya saat aktif
+                        IconButton(onClick = { isLargeText = !isLargeText }, modifier = Modifier.size(36.dp)) {
+                            Text(
+                                text = "Aa",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isLargeText) (if (isDarkTheme) BrandCyan else BrandBlue)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
-                        Surface(
-                            onClick = { hapticEnabled = !hapticEnabled },
-                            shape = CircleShape,
-                            color = if (hapticEnabled) BrandBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (hapticEnabled) BrandBlue.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
-                            ),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
-                                    contentDescription = "Getar Haptic",
-                                    tint = if (hapticEnabled) (if (isDarkTheme) BrandCyan else BrandBlue) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        // Toggle haptic — ikon polos, biru hanya saat aktif
+                        IconButton(onClick = { hapticEnabled = !hapticEnabled }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = if (hapticEnabled) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeOff,
+                                contentDescription = "Getar Haptic",
+                                tint = if (hapticEnabled) (if (isDarkTheme) BrandCyan else BrandBlue)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -285,7 +270,6 @@ fun DzikirScreen(
                     DzikirEntityCard(
                         item = item,
                         bodyFontSize = bodyFontSize,
-                        isDark = isDarkTheme,
                         onPracticeTasbih = {
                             tasbihKey = "dzikir_${item.id}"
                             tasbihTitle = item.judul
@@ -396,7 +380,6 @@ fun DzikirScreen(
 private fun DzikirEntityCard(
     item: DzikirEntity,
     bodyFontSize: TextUnit,
-    isDark: Boolean,
     onPracticeTasbih: () -> Unit,
     onShare: () -> Unit,
     onToggleBookmark: () -> Unit
@@ -419,12 +402,6 @@ private fun DzikirEntityCard(
                         .weight(1f)
                         .padding(end = 8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) BrandCyan else BrandBlue)
-                    )
                     Text(
                         text = item.judul,
                         fontSize = 15.sp,
@@ -435,26 +412,15 @@ private fun DzikirEntityCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isDark) BrandBlue.copy(alpha = 0.22f) else Color(0xFFF0F9FF))
-                        .border(
-                            1.dp,
-                            if (isDark) BrandCyan.copy(alpha = 0.35f) else Color(0xFFBAE6FD),
-                            CircleShape
-                        )
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "Dibaca ${item.jumlahBaca}x",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDark) BrandCyan else BrandBlue,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                // Frekuensi baca sebagai teks netral — tanpa chip biru
+                Text(
+                    text = "Dibaca ${item.jumlahBaca}x",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             if (item.arab.isNotBlank()) {
@@ -511,23 +477,20 @@ private fun DzikirEntityCard(
                         .padding(end = 8.dp)
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SmallCircleAction(
                         icon = Icons.Rounded.PlayArrow,
                         contentDesc = "Hitung di Tasbih",
-                        isDark = isDark,
                         onClick = onPracticeTasbih
                     )
                     SmallCircleAction(
                         icon = Icons.Rounded.Share,
                         contentDesc = "Bagikan",
-                        isDark = isDark,
                         onClick = onShare
                     )
                     SmallCircleAction(
                         icon = if (item.favorit) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDesc = "Simpan",
-                        isDark = isDark,
                         tint = if (item.favorit) BrandBlue else null,
                         onClick = onToggleBookmark
                     )
@@ -541,25 +504,17 @@ private fun DzikirEntityCard(
 private fun SmallCircleAction(
     icon: ImageVector,
     contentDesc: String,
-    isDark: Boolean,
     tint: Color? = null,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (isDark) DarkSubCard else Color(0xFFF8FAFC),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-        modifier = Modifier.size(30.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDesc,
-                tint = tint ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp)
-            )
-        }
+    // Aksi ikon polos — tanpa lingkaran berlatar (declutter Ruang Tenang)
+    IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDesc,
+            tint = tint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(17.dp)
+        )
     }
 }
 
@@ -609,15 +564,8 @@ private fun DigitalTasbihCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .border(2.5.dp, ringActiveColor, CircleShape)
-                    )
                     Text(
                         text = "Tasbih Digital",
                         fontSize = 15.sp,
@@ -749,30 +697,8 @@ private fun DigitalTasbihCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                // Status sebagai baris teks polos — tanpa pill biru/hijau
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (savedMessage) {
-                                if (isDark) EmeraldBgDark else EmeraldBgLight
-                            } else if (isDark) {
-                                BrandBlue.copy(alpha = 0.2f)
-                            } else {
-                                Color(0xFFF0F9FF)
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            if (savedMessage) {
-                                if (isDark) EmeraldDark.copy(alpha = 0.4f) else EmeraldLight.copy(alpha = 0.35f)
-                            } else if (isDark) {
-                                BrandCyan.copy(alpha = 0.3f)
-                            } else {
-                                Color(0xFFBAE6FD)
-                            },
-                            CircleShape
-                        )
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -781,10 +707,8 @@ private fun DigitalTasbihCard(
                         contentDescription = null,
                         tint = if (savedMessage) {
                             if (isDark) EmeraldDark else EmeraldLight
-                        } else if (isDark) {
-                            BrandCyan
                         } else {
-                            BrandBlue
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         modifier = Modifier.size(13.dp)
                     )
@@ -793,13 +717,11 @@ private fun DigitalTasbihCard(
                         else if (hapticEnabled) "Getar haptic aktif"
                         else "Mode senyap (tanpa getar)",
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = if (savedMessage) {
                             if (isDark) EmeraldDark else EmeraldLight
-                        } else if (isDark) {
-                            BrandCyan
                         } else {
-                            BrandBlue
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }

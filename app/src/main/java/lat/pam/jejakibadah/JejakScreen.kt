@@ -242,21 +242,14 @@ fun JejakScreen(
                         )
                     }
 
-                    Surface(
-                        onClick = onOpenSettings,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Pengaturan",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                    // Ikon pengaturan polos — tanpa bingkai lingkaran (declutter Ruang Tenang)
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Pengaturan",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -323,20 +316,12 @@ fun JejakScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isDark) AmberBgDark else AmberBgLight),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = "Streak Aktif",
-                                        tint = if (isDark) AmberDark else AmberLight,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = "Streak Aktif",
+                                    tint = if (isDark) AmberDark else AmberLight,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.Bottom) {
@@ -389,20 +374,12 @@ fun JejakScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(BrandBlue.copy(alpha = 0.12f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = "Rekor Terpanjang",
-                                        tint = if (isDark) BrandCyan else BrandBlue,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = "Rekor Terpanjang",
+                                    tint = if (isDark) BrandCyan else BrandBlue,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.Bottom) {
@@ -436,11 +413,8 @@ fun JejakScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (isDark) Color(0xFF101B2E) else Color(0xFFEFF6FF),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDark) DarkBorder else Color(0xFFDBEAFE)
-                    )
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(
@@ -449,20 +423,20 @@ fun JejakScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "PERLINDUNGAN KETENANGAN",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
+                                text = "Perlindungan ketenangan",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(end = 8.dp)
                             )
                             Text(
-                                text = "Tanpa Beban Bersalah",
+                                text = "Tanpa beban bersalah",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) BrandCyan else BrandBlue,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -518,25 +492,17 @@ fun JejakScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Pause,
-                                            contentDescription = "Jeda",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Pause,
+                                        contentDescription = "Jeda",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (isJedaTodayActive) "Jeda Aktif" else "Jeda Hari Ini",
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -581,26 +547,20 @@ fun JejakScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(BrandCyan.copy(alpha = 0.15f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AcUnit,
-                                            contentDescription = "Streak Freeze",
-                                            tint = if (isDark) BrandCyan else BrandBlue,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.AcUnit,
+                                        contentDescription = "Streak Freeze",
+                                        tint = if (isFreezeTodayActive) (if (isDark) BrandCyan else BrandBlue)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Freeze ($freezeQuota/2)",
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isDark) BrandCyan else BrandBlue,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isFreezeTodayActive) (if (isDark) BrandCyan else BrandBlue)
+                                            else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -671,20 +631,12 @@ fun JejakScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(BrandCyan.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AcUnit,
-                                contentDescription = null,
-                                tint = if (isDark) BrandCyan else BrandBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = if (isDark) BrandCyan else BrandBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Column {
                             Text(
                                 text = "Gunakan Streak Freeze?",
@@ -925,26 +877,15 @@ private fun CalendarHeatmapCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isDark) EmeraldBgDark.copy(alpha = 0.7f) else EmeraldBgLight)
-                        .border(
-                            1.dp,
-                            if (isDark) EmeraldDark.copy(alpha = 0.4f) else EmeraldLight.copy(alpha = 0.3f),
-                            CircleShape
-                        )
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "$persentase% Terpenuhi",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDark) EmeraldDark else EmeraldLight,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                // Persentase sebagai teks netral — tanpa chip hijau
+                Text(
+                    text = "$persentase% terpenuhi",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
