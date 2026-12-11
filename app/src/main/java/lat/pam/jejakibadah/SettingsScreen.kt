@@ -130,8 +130,6 @@ fun SettingsScreen(
     var statusToastMessage by remember { mutableStateOf<String?>(null) }
 
     val activeAccent = if (isDark) BrandCyan else BrandBlue
-    val iconContainerBg = if (isDark) Color(0xFF0C2340) else Color(0xFFEFF6FF)
-    val iconContainerBorder = if (isDark) BrandCyan.copy(alpha = 0.35f) else Color(0xFFDBEAFE)
 
     val themeModeLabel = when (selectedThemeMode) {
         0 -> "Terang"
@@ -165,21 +163,14 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Surface(
-                            onClick = onNavigateBack,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Kembali",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        // Tombol kembali polos — konsisten dengan layar lain (Ruang Tenang)
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Kembali",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
 
                         Text(
@@ -192,22 +183,15 @@ fun SettingsScreen(
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(iconContainerBg)
-                            .border(1.dp, iconContainerBorder, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "v1.0.0",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = activeAccent,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    // Versi aplikasi — teks netral, tanpa chip berbingkai
+                    Text(
+                        text = "v1.0.0",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
             }
@@ -294,16 +278,13 @@ fun SettingsScreen(
                 // SECTION 1: JADWAL & AZAN
                 // =========================================================
                 item {
-                    SettingsSectionBlock(title = "JADWAL & AZAN") {
+                    SettingsSectionBlock(title = "Jadwal & azan") {
                         SettingsNavigationRow(
                             icon = Icons.Rounded.LocationOn,
                             title = "Kota & Koordinat",
                             subtitle = selectedCity,
                             badgeText = if (gpsAuto) "Otomatis (GPS)" else "Manual",
-                            isPillBadge = true,
                             isDark = isDark,
-                            iconBg = iconContainerBg,
-                            iconBorder = iconContainerBorder,
                             onClick = {
                                 val gpsBaru = !gpsAuto
                                 salatPrefs.simpanGpsAuto(gpsBaru)
@@ -332,10 +313,7 @@ fun SettingsScreen(
                             title = "Metode Perhitungan",
                             subtitle = null,
                             badgeText = calculationMethodLabel,
-                            isPillBadge = false,
                             isDark = isDark,
-                            iconBg = iconContainerBg,
-                            iconBorder = iconContainerBorder,
                             onClick = {
                                 val nextCode = when (metodeCode) {
                                     "KEMENAG_RI" -> "MWL"
@@ -367,9 +345,7 @@ fun SettingsScreen(
                             ) {
                                 SettingsLeadingIcon(
                                     icon = Icons.Rounded.CheckCircle,
-                                    tint = activeAccent,
-                                    bg = iconContainerBg,
-                                    border = iconContainerBorder
+                                    tint = activeAccent
                                 )
                                 Text(
                                     text = "Koreksi Ihtiyati",
@@ -438,10 +414,7 @@ fun SettingsScreen(
                             title = "Mode Notifikasi Azan",
                             subtitle = "Subuh, Zuhur, Asar, Magrib, Isya",
                             badgeText = labelModeAzan,
-                            isPillBadge = false,
                             isDark = isDark,
-                            iconBg = iconContainerBg,
-                            iconBorder = iconContainerBorder,
                             onClick = {
                                 val modeBaru = when (azanMode) {
                                     SalatPreferences.MODE_SUARA_ADZAN -> SalatPreferences.MODE_GETAR
@@ -462,10 +435,7 @@ fun SettingsScreen(
                             title = "Pilihan Suara Muadzin",
                             subtitle = "Pilih lantunan azan sesuai selera",
                             badgeText = labelAudioAktif,
-                            isPillBadge = true,
                             isDark = isDark,
-                            iconBg = iconContainerBg,
-                            iconBorder = iconContainerBorder,
                             onClick = { showAzanPickerSheet = true }
                         )
 
@@ -529,14 +499,10 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-                        // Panduan Anti-Delay Notifikasi
+                        // Panduan Anti-Delay Notifikasi — baris polos dalam kartu
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    if (isDark) Color(0xFF281C0E).copy(alpha = 0.45f)
-                                    else Color(0xFFFFFBEB)
-                                )
                                 .clickable { showAntiDelaySheet = true }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -551,9 +517,7 @@ fun SettingsScreen(
                             ) {
                                 SettingsLeadingIcon(
                                     icon = Icons.Rounded.Warning,
-                                    tint = if (isDark) AmberDark else AmberLight,
-                                    bg = if (isDark) Color(0xFF451A03).copy(alpha = 0.65f) else Color(0xFFFEF3C7),
-                                    border = if (isDark) AmberDark.copy(alpha = 0.35f) else Color(0xFFFDE68A)
+                                    tint = if (isDark) AmberDark else AmberLight
                                 )
                                 Column {
                                     Text(
@@ -578,26 +542,6 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(if (isDark) Color(0xFF451A03) else Color(0xFFFEF3C7))
-                                        .border(
-                                            1.dp,
-                                            if (isDark) AmberDark.copy(alpha = 0.4f) else Color(0xFFFCD34D),
-                                            CircleShape
-                                        )
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "Info Penting",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isDark) AmberDark else Color(0xFFB45309),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = null,
@@ -699,14 +643,14 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = activeAccent,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = if (isSignedIn) "Tersinkronisasi ke Akun" else "Aman & Privat (Mode Lokal)",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = activeAccent
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
@@ -852,9 +796,7 @@ fun SettingsScreen(
                 ) {
                     SettingsLeadingIcon(
                         icon = Icons.Rounded.Warning,
-                        tint = if (isDark) AmberDark else AmberLight,
-                        bg = if (isDark) Color(0xFF451A03).copy(alpha = 0.65f) else Color(0xFFFEF3C7),
-                        border = if (isDark) AmberDark.copy(alpha = 0.35f) else Color(0xFFFDE68A)
+                        tint = if (isDark) AmberDark else AmberLight
                     )
                     Text(
                         text = "Panduan Anti-Delay Notifikasi",
@@ -897,9 +839,9 @@ private fun SettingsSectionBlock(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.7.sp,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
@@ -918,25 +860,15 @@ private fun SettingsSectionBlock(
 @Composable
 private fun SettingsLeadingIcon(
     icon: ImageVector,
-    tint: Color,
-    bg: Color,
-    border: Color
+    tint: Color
 ) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(9.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(16.dp)
-        )
-    }
+    // Ikon polos — tanpa tile berwarna (declutter Ruang Tenang)
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(20.dp)
+    )
 }
 
 @Composable
@@ -945,10 +877,7 @@ private fun SettingsNavigationRow(
     title: String,
     subtitle: String?,
     badgeText: String,
-    isPillBadge: Boolean,
     isDark: Boolean,
-    iconBg: Color,
-    iconBorder: Color,
     onClick: () -> Unit
 ) {
     val activeAccent = if (isDark) BrandCyan else BrandBlue
@@ -970,9 +899,7 @@ private fun SettingsNavigationRow(
         ) {
             SettingsLeadingIcon(
                 icon = icon,
-                tint = activeAccent,
-                bg = iconBg,
-                border = iconBorder
+                tint = activeAccent
             )
             Column {
                 Text(
@@ -999,34 +926,15 @@ private fun SettingsNavigationRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (isPillBadge) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 150.dp)
-                        .clip(CircleShape)
-                        .background(iconBg)
-                        .border(1.dp, iconBorder, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = badgeText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = activeAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            } else {
-                Text(
-                    text = badgeText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = activeAccent,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            // Nilai saat ini — teks netral tanpa pill berwarna
+            Text(
+                text = badgeText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
