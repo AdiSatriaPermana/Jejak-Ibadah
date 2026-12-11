@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.data.local.entity.IbadahTypeEntity
 import lat.pam.jejakibadah.domain.StreakCalculator
@@ -192,11 +194,15 @@ fun JejakScreen(
     var editingDay by remember { mutableStateOf<Int?>(null) }
     var showFreezeSheet by remember { mutableStateOf(false) }
 
+    val hazeState = rememberHazeState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            // Sumber blur untuk navbar liquid glass
+            .hazeSource(hazeState)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -642,6 +648,7 @@ fun JejakScreen(
             selectedIndex = 1,
             isDark = isDark,
             onSelectTab = onNavigateTab,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 

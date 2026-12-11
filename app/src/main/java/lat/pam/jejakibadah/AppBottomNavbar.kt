@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -16,8 +17,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -36,17 +36,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import lat.pam.jejakibadah.ui.theme.*
 
 // Standar padding bawah untuk LazyColumn/Column di semua layar agar tidak tertutup navbar
 val BottomNavSafePadding = 96.dp
 
+/**
+ * Navbar floating "liquid glass": pill melayang dengan backdrop blur sungguhan (Haze)
+ * di atas konten layar. Tanpa latar solid — konten yang di-scroll tembus di belakang
+ * pill dan di-blur oleh haze. [hazeState] boleh null (isi pill tetap terlihat, tanpa blur).
+ */
 @Composable
 fun AppBottomNavbar(
     selectedIndex: Int,
     isDark: Boolean,
     onSelectTab: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val navItems = listOf(
         Pair("Beranda", Icons.Default.Home),
@@ -60,10 +71,9 @@ fun AppBottomNavbar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            // Latar solid: konten yang di-scroll tidak tembus di balik bar
-            .background(MaterialTheme.colorScheme.background)
+            // Tanpa latar solid: konten layar boleh terlihat di balik pill kaca
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         // Label di semua tab hanya jika layar lebar DAN font tidak diperbesar,
@@ -71,23 +81,43 @@ fun AppBottomNavbar(
         val fontScale = LocalDensity.current.fontScale
         val showAllLabels = maxWidth >= 480.dp && fontScale <= 1.15f
 
-        Surface(
+        // Gaya kaca: blur backdrop + noise halus. Fallback scrim transparan —
+        // daya tampung pill sudah dijamin oleh isi translusen di bawah.
+        val glassStyle = HazeStyle(
+            tints = emptyList(),
+            blurRadius = 20.dp,
+            noiseFactor = HazeDefaults.noiseFactor,
+            fallbackTint = HazeTint(Color.Transparent)
+        )
+        // Rim kaca: highlight terang di atas, melemah ke bawah
+        val rim = Brush.verticalGradient(
+            listOf(
+                GlassHighlight,
+                if (isDark) GlassHighlightDark.copy(alpha = 0.04f)
+                else GlassHighlight.copy(alpha = 0.10f)
+            )
+        )
+
+        Box(
             modifier = Modifier
                 // Di layar lebar bar tidak melebar penuh
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (isDark) 16.dp else 12.dp,
+                    elevation = if (isDark) 18.dp else 12.dp,
                     shape = CircleShape,
                     ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
                     spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
-                ),
-            shape = CircleShape,
-            color = if (isDark) DarkCard else Color.White,
-            border = BorderStroke(
-                1.dp,
-                if (isDark) DarkBorder else LightBorder
-            )
+                )
+                .clip(CircleShape)
+                // Backdrop blur asli (dihapus otomatis bila hazeState null)
+                .then(
+                    if (hazeState != null) Modifier.hazeEffect(hazeState, glassStyle)
+                    else Modifier
+                )
+                // Isi kaca translusen (juga daya tampung bila blur tidak tersedia)
+                .background(if (isDark) GlassFillDark else GlassFillLight)
+                .border(BorderStroke(1.dp, rim), CircleShape)
         ) {
             Row(
                 modifier = Modifier

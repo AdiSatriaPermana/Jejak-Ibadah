@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -218,11 +220,15 @@ fun KiblatScreen(
         if (m1 == m2) "$m1 ${first.year}" else "$m1 – $m2${last.year}"
     }
 
+    val hazeState = rememberHazeState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            // Sumber blur untuk navbar liquid glass
+            .hazeSource(hazeState)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -402,6 +408,7 @@ fun KiblatScreen(
             selectedIndex = 3,
             isDark = isDarkTheme,
             onSelectTab = onNavigateTab,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 

@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.data.local.AppDatabase
@@ -108,11 +110,15 @@ fun DzikirScreen(
         }
     }
 
+    val hazeState = rememberHazeState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            // Sumber blur untuk navbar liquid glass
+            .hazeSource(hazeState)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -380,6 +386,7 @@ fun DzikirScreen(
             selectedIndex = 2,
             isDark = isDarkTheme,
             onSelectTab = onNavigateTab,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
