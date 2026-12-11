@@ -32,3 +32,14 @@ val AmberLight = Color(0xFFB45309)
 val AmberBgLight = Color(0xFFFFFBEB)
 val AmberDark = Color(0xFFFCD34D)
 val AmberBgDark = Color(0xFF451A03)
+
+// Liquid Glass Tokens (navbar floating "Ruang Tenang")
+// Isi kaca: putih ~72% di mode terang, navy ~75% di mode gelap.
+val GlassFillLight = Color(0xB8FFFFFF)
+val GlassFillDark = Color(0xBF151F32)
+// Highlight border atas & sheen gradien (putih 25%).
+val GlassHighlight = Color(0x40FFFFFF)
+// Highlight border atas khusus mode gelap (putih 12%) agar tidak terlalu terang.
+val GlassHighlightDark = Color(0x1FFFFFFF)
+// Bayangan lembut di bawah pill kaca.
+val GlassShadow = Color(0x330F172A)
