@@ -6,8 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -50,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,7 +87,6 @@ fun IzinScreen(
     val primaryText = MaterialTheme.colorScheme.onSurface
     val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
     val accentBlue = if (isDarkTheme) BrandCyan else BrandBlue
-    val iconBg = if (isDarkTheme) Color(0xFF0C2340) else Color(0xFFEFF6FF)
     val successColor = if (isDarkTheme) EmeraldDark else EmeraldLight
 
     var lokasiDiberikan by remember {
@@ -177,55 +174,22 @@ fun IzinScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = onKembali,
-                        shape = CircleShape,
-                        color = cardBg,
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = primaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(cardBg)
-                            .border(1.dp, borderColor, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "IZIN APLIKASI",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                            color = secondaryText,
-                            maxLines = 1
+                    IconButton(onClick = onKembali) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Kembali",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
 
-                    Surface(
-                        onClick = onToggleTheme,
-                        shape = CircleShape,
-                        color = cardBg,
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = "Ganti Tema",
-                                tint = accentBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Ganti Tema",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -278,7 +242,6 @@ fun IzinScreen(
                     diberikan = lokasiDiberikan,
                     labelDiberikan = "Diberikan",
                     labelBelum = "Belum diizinkan",
-                    iconBg = iconBg,
                     accentBlue = accentBlue,
                     successColor = successColor,
                     cardBg = cardBg,
@@ -295,7 +258,6 @@ fun IzinScreen(
                     diberikan = notifikasiDiberikan,
                     labelDiberikan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Diberikan" else "Aktif secara bawaan",
                     labelBelum = "Belum diizinkan",
-                    iconBg = iconBg,
                     accentBlue = accentBlue,
                     successColor = successColor,
                     cardBg = cardBg,
@@ -365,7 +327,6 @@ private fun KartuIzin(
     diberikan: Boolean,
     labelDiberikan: String,
     labelBelum: String,
-    iconBg: Color,
     accentBlue: Color,
     successColor: Color,
     cardBg: Color,
@@ -388,20 +349,13 @@ private fun KartuIzin(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ikon,
-                    contentDescription = null,
-                    tint = accentBlue,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            // Ikon polos — tanpa tile berwarna (declutter Ruang Tenang)
+            Icon(
+                imageVector = ikon,
+                contentDescription = null,
+                tint = accentBlue,
+                modifier = Modifier.size(20.dp)
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)

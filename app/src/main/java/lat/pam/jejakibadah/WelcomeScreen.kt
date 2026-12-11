@@ -1,9 +1,6 @@
 package lat.pam.jejakibadah
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,21 +22,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -49,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import lat.pam.jejakibadah.ui.theme.BrandBlue
-import lat.pam.jejakibadah.ui.theme.BrandCyan
 
 /**
  * Layar sambutan (intro sekali jalan): logo + judul aplikasi.
@@ -63,11 +57,8 @@ fun WelcomeScreen(
     onMulai: () -> Unit = {}
 ) {
     val screenBg = MaterialTheme.colorScheme.background
-    val cardBg = MaterialTheme.colorScheme.surface
-    val borderColor = MaterialTheme.colorScheme.outline
     val primaryText = MaterialTheme.colorScheme.onSurface
     val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
-    val accentBlue = if (isDarkTheme) BrandCyan else BrandBlue
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -89,49 +80,14 @@ fun WelcomeScreen(
                 ) {
                     Spacer(modifier = Modifier.size(38.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(cardBg)
-                            .border(1.dp, borderColor, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Favorite,
-                                contentDescription = null,
-                                tint = accentBlue,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "SELAMAT DATANG",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                color = secondaryText,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = onToggleTheme,
-                        shape = CircleShape,
-                        color = cardBg,
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = "Ganti Tema",
-                                tint = accentBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    // Toggle tema — ikon polos tanpa lingkaran berbingkai
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Ganti Tema",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -154,26 +110,15 @@ fun WelcomeScreen(
             ) {
                 Spacer(modifier = Modifier.height(36.dp))
 
-                // Logo aplikasi dalam bingkai gradien merek
-                Box(
+                // Logo aplikasi polos — tanpa bingkai gradien (declutter Ruang Tenang)
+                Image(
+                    painter = painterResource(id = R.drawable.logo_jejak_ibadah),
+                    contentDescription = "Logo Jejak Ibadah",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(128.dp)
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(
-                            Brush.linearGradient(colors = listOf(BrandBlue, BrandCyan))
-                        )
-                        .padding(9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.logo_jejak_ibadah),
-                        contentDescription = "Logo Jejak Ibadah",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp))
-                    )
-                }
+                        .size(104.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -184,11 +129,10 @@ fun WelcomeScreen(
                     color = primaryText
                 )
                 Text(
-                    text = "TEMAN SETIA IBADAH HARIAN",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = accentBlue,
+                    text = "Teman setia ibadah harian",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = secondaryText,
                     modifier = Modifier.padding(top = 6.dp)
                 )
 
