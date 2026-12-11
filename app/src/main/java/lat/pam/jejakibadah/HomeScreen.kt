@@ -1,6 +1,5 @@
 package lat.pam.jejakibadah
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,11 +14,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -31,8 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,7 +49,9 @@ import kotlinx.coroutines.launch
 import lat.pam.jejakibadah.data.local.SalatPreferences
 import lat.pam.jejakibadah.domain.PrayerTimeCalculator
 import lat.pam.jejakibadah.domain.StreakCalculator
+import lat.pam.jejakibadah.service.location.QiblaCalculator
 import lat.pam.jejakibadah.ui.theme.*
+import kotlin.math.roundToInt
 
 data class PrayerSlot(
     val name: String,
@@ -173,6 +170,11 @@ fun HomeScreen(
             metodeSalat = metodeSalat,
             ihtiyatiMenit = ihtiyatiMenit
         )
+    }
+
+    // Arah kiblat NYATA dari koordinat tersimpan — menggantikan angka "295°" hardcoded
+    val qiblaInfo = remember(latitude, longitude) {
+        QiblaCalculator.calculate(latitude, longitude)
     }
 
     // Tanggal Masehi hari ini otomatis
@@ -336,7 +338,7 @@ fun HomeScreen(
                     nextPrayerTime = nextSlot?.time ?: jadwalHarian.subuh,
                     countdownText = formattedCountdown,
                     methodLabel = metodeLabel,
-                    zuhurTimeText = jadwalHarian.zuhur,
+                    qiblaBearingText = "Arah ${qiblaInfo.bearingDegrees.roundToInt()}° ${qiblaInfo.cardinalDirection}",
                     allDoneToday = completedPrayers.size >= 5,
                     onOpenQibla = { onNavigateTab(3) }
                 )
@@ -379,34 +381,25 @@ fun HomeScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "IBADAH HARI INI",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
+                            text = "Ibadah hari ini",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.sp,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDarkTheme) BrandBlue.copy(alpha = 0.2f) else BrandBlue.copy(alpha = 0.1f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) BrandCyan.copy(alpha = 0.3f) else BrandBlue.copy(alpha = 0.2f)
-                        )
-                    ) {
-                        Text(
-                            text = "$completedCount/${ibadahList.size} Selesai",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) BrandCyan else BrandBlue,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
+                    // Progres ringkas sebagai teks biasa — tanpa chip biru
+                    Text(
+                        text = "$completedCount/${ibadahList.size} Selesai",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -762,25 +755,23 @@ private fun DashboardTopBar(
             )
         }
 
-        Surface(
-            onClick = onSettingsClick,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.size(38.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Pengaturan",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        // Ikon pengaturan polos — tanpa bingkai lingkaran (declutter Ruang Tenang)
+        IconButton(onClick = onSettingsClick) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "Pengaturan",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
 
+/**
+ * Kartu menuju salat berikutnya — permukaan datar sebagai jangkar tenang.
+ * Angka 34sp jadi fokus utama; tanpa gradien & tanpa progres palsu,
+ * arah kiblat memakai bearing nyata dari koordinat pengguna.
+ */
 @Composable
 private fun NextPrayerHeroCard(
     isDark: Boolean,
@@ -788,81 +779,47 @@ private fun NextPrayerHeroCard(
     nextPrayerTime: String,
     countdownText: String,
     methodLabel: String,
-    zuhurTimeText: String,
+    qiblaBearingText: String,
     allDoneToday: Boolean,
     onOpenQibla: () -> Unit
 ) {
-    val heroProgress by animateFloatAsState(
-        targetValue = if (allDoneToday) 1f else 0.68f,
-        label = "heroProgress"
-    )
-    val gradientColors = if (isDark) {
-        listOf(BrandBlue, Color(0xFF004F8B))
-    } else {
-        listOf(BrandBlue, BrandDarkBlue)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (isDark) 12.dp else 10.dp,
-                shape = RoundedCornerShape(22.dp),
-                ambientColor = BrandBlue.copy(alpha = 0.35f),
-                spotColor = BrandBlue.copy(alpha = 0.35f)
-            )
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(gradientColors))
-            .border(
-                width = 1.dp,
-                color = if (isDark) BrandCyan.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(22.dp)
-            )
-            .padding(18.dp)
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF34D399))
-                    )
-                    Text(
-                        text = if (allDoneToday) "ALHAMDULILLAH • TUNTAS" else "MENUJU ${nextPrayerName.uppercase()}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = Color.White
-                    )
-                }
+                Text(
+                    text = if (allDoneToday) "Alhamdulillah, tuntas" else "Menuju $nextPrayerName",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                Box(
+                // Hitung mundur netral — bukan pil hitam di atas bidang biru
+                Text(
+                    text = if (allDoneToday) "Selesai" else countdownText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (allDoneToday) "Selesai" else countdownText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = Color.White
-                    )
-                }
+                )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -874,7 +831,7 @@ private fun NextPrayerHeroCard(
                         text = nextPrayerTime,
                         fontSize = 34.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 36.sp
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -882,7 +839,7 @@ private fun NextPrayerHeroCard(
                         text = "WIB",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
@@ -891,69 +848,36 @@ private fun NextPrayerHeroCard(
                     Text(
                         text = methodLabel,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.92f)
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    // Pintasan kiblat dengan bearing nyata (bukan "295°" hardcoded)
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.15f))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { onOpenQibla() }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Explore,
                             contentDescription = "Buka Kompas Kiblat",
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
+                            tint = if (isDark) BrandCyan else BrandBlue,
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "Arah 295° NW",
-                            fontSize = 10.sp,
+                            text = qiblaBearingText,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.28f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(heroProgress)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(if (isDark) Color(0xFF67E8F9) else Color.White)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Zuhur $zuhurTimeText",
-                    fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.8f)
-                )
-                Text(
-                    text = if (allDoneToday) "100% terlewati" else "68% terlewati",
-                    fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.8f)
-                )
             }
         }
     }
@@ -1072,26 +996,8 @@ private fun PrayerTimesStrip(
                             maxLines = 1,
                             softWrap = false
                         )
-                        when {
-                            slot.isDone -> Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Selesai",
-                                tint = if (isDark) EmeraldDark else EmeraldLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            slot.isNext -> Icon(
-                                imageVector = Icons.Rounded.Notifications,
-                                contentDescription = "Berikutnya",
-                                tint = Color(0xFFDBEAFE),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            else -> Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = "Menanti",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        // Tanpa ikon check/bell/jam per-slot — penanda slot berikutnya
+                        // tetap lewat latar biru, slot selesai lewat border outline.
                     }
                 }
             }
@@ -1125,21 +1031,13 @@ private fun IbadahChecklistCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Ikon kategori membulat
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(item.iconTint.copy(alpha = if (isDark) 0.18f else 0.11f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    tint = item.iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            // Ikon kategori polos 20dp — tanpa tile berwarna (declutter)
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = item.iconTint,
+                modifier = Modifier.size(20.dp)
+            )
 
             // Judul & keterangan waktu
             Column(modifier = Modifier.weight(1f)) {
@@ -1165,35 +1063,14 @@ private fun IbadahChecklistCard(
                 )
             }
 
-            // Chip Streak dengan Ikon Api Vektor
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isDark) AmberBgDark.copy(alpha = 0.7f) else AmberBgLight)
-                    .border(
-                        1.dp,
-                        if (isDark) AmberDark.copy(alpha = 0.25f) else AmberLight.copy(alpha = 0.2f),
-                        RoundedCornerShape(8.dp)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.LocalFireDepartment,
-                    contentDescription = "Streak",
-                    tint = if (isDark) AmberDark else AmberLight,
-                    modifier = Modifier.size(12.dp)
-                )
-                Text(
-                    text = "${item.streakDays}h",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) AmberDark else AmberLight,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            // Streak sebagai teks netral — tanpa chip api berwarna
+            Text(
+                text = "${item.streakDays} hari",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
 
             // Tombol Status Ringkas (1 Baris)
             when {
