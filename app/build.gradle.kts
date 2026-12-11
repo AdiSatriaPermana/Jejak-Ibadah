@@ -15,7 +15,7 @@ plugins {
 }
 
 android {
-    namespace = "lat.pam.jejakibadah"
+    namespace = "app.project.kel7"
     compileSdk {
         version = release(37)
     }

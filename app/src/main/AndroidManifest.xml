@@ -42,8 +42,8 @@
             android:name=".service.alarm.AzanReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="lat.pam.jejakibadah.ACTION_AZAN_ALARM" />
-                <action android:name="lat.pam.jejakibadah.ACTION_STOP_AZAN" />
+                <action android:name="app.project.kel7.ACTION_AZAN_ALARM" />
+                <action android:name="app.project.kel7.ACTION_STOP_AZAN" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
