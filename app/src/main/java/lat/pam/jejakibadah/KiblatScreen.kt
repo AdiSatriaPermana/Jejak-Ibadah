@@ -1,6 +1,7 @@
 package lat.pam.jejakibadah
 
 import android.hardware.SensorManager
+import android.hardware.GeomagneticField
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -115,6 +116,19 @@ fun KiblatScreen(
     val deviceAzimuth by compassManager.azimuthFlow.collectAsState()
     val sensorAccuracy by compassManager.accuracyFlow.collectAsState()
 
+    // Deklinasi magnetik: azimuth sensor diukur terhadap utara magnetik, sedangkan
+    // bearing kiblat dihitung dari utara sejati. Selisihnya (±1–3° di Indonesia)
+    // diperbaiki supaya jarum dan rose tidak meleset.
+    val declination = remember(activeLat, activeLon) {
+        GeomagneticField(
+            activeLat.toFloat(),
+            activeLon.toFloat(),
+            0f,
+            System.currentTimeMillis()
+        ).declination
+    }
+    val trueAzimuth = deviceAzimuth + declination
+
     DisposableEffect(compassManager) {
         compassManager.mulai()
         onDispose { compassManager.hentikan() }
@@ -127,9 +141,9 @@ fun KiblatScreen(
     var hapticEnabled by remember { mutableStateOf(true) }
     var showCalibrationSheet by remember { mutableStateOf(false) }
 
-    // Sudut relatif jarum kiblat terhadap arah hadap HP saat ini
-    val relativeQiblaAngle = remember(qiblaInfo.bearingDegrees, deviceAzimuth) {
-        val diff = (qiblaInfo.bearingDegrees - deviceAzimuth + 360f) % 360f
+    // Sudut relatif jarum kiblat terhadap arah hadap HP saat ini (utara sejati)
+    val relativeQiblaAngle = remember(qiblaInfo.bearingDegrees, trueAzimuth) {
+        val diff = (qiblaInfo.bearingDegrees - trueAzimuth + 360f) % 360f
         if (diff > 180f) diff - 360f else diff
     }
 
@@ -347,7 +361,7 @@ fun KiblatScreen(
                 item {
                     QiblaCompassCard(
                         bearing = qiblaInfo.bearingDegrees,
-                        azimuth = deviceAzimuth,
+                        azimuth = trueAzimuth,
                         cardinal = qiblaInfo.cardinalDirection,
                         distanceKm = qiblaInfo.distanceKm,
                         cityLabel = activeCityLabel,
