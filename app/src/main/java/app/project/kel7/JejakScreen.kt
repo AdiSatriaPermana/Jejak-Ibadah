@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -67,15 +68,25 @@ private val NAMA_BULAN_SINGKAT =
     listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
 
 /**
- * Pemetaan pill filter -> kode jenis ibadah yang ikut dihitung
- * (streak, rekor, heatmap, persentase, freeze, koreksi).
+ * Pemetaan pill filter -> kode jenis ibadah di database Room
+ * (mendukung kecocokan kode standar maupun fallback nama jenis ibadah).
  */
 private fun kodesFilter(filter: String, jenis: List<IbadahTypeEntity>): List<String> = when (filter) {
-    "Semua Salat" -> jenis.filter { it.kategori == "SALAT" }.map { it.kode }
-    "Subuh" -> listOf("SALAT_SUBUH")
-    "Dzikir Pagi" -> listOf("DZIKIR_PAGI")
-    "Tilawah" -> listOf("TILAWAH")
-    "Puasa" -> emptyList() // belum ada jenis ibadah PUASA di database
+    "Semua Shalat" -> jenis.filter { it.kategori == "SALAT" }.map { it.kode }
+    "Subuh" -> jenis.filter { it.kode == "SALAT_SUBUH" || it.nama.contains("Subuh", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("SALAT_SUBUH") }
+    "Zuhur" -> jenis.filter { it.kode in listOf("SALAT_ZUHUR", "SALAT_DZUHUR") || it.nama.contains("Zuhur", ignoreCase = true) || it.nama.contains("Dzuhur", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("SALAT_ZUHUR") }
+    "Asar" -> jenis.filter { it.kode in listOf("SALAT_ASAR", "SALAT_ASHAR") || it.nama.contains("Asar", ignoreCase = true) || it.nama.contains("Ashar", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("SALAT_ASAR") }
+    "Magrib" -> jenis.filter { it.kode in listOf("SALAT_MAGRIB", "SALAT_MAGHRIB") || it.nama.contains("Magrib", ignoreCase = true) || it.nama.contains("Maghrib", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("SALAT_MAGRIB") }
+    "Isya" -> jenis.filter { it.kode == "SALAT_ISYA" || it.nama.contains("Isya", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("SALAT_ISYA") }
+    "Dzikir Pagi" -> jenis.filter { it.kode == "DZIKIR_PAGI" || it.nama.contains("Dzikir", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("DZIKIR_PAGI") }
+    "Tilawah" -> jenis.filter { it.kode == "TILAWAH" || it.nama.contains("Tilawah", ignoreCase = true) }
+        .map { it.kode }.ifEmpty { listOf("TILAWAH") }
     else -> jenis.map { it.kode }
 }
 
@@ -97,7 +108,7 @@ fun JejakScreen(
 ) {
     val isDark = isDarkTheme
 
-    // --- Data NYATA dari Room (Fase 7 — Orang 2) ---
+    // --- Data NYATA dari Room ---
     val context = LocalContext.current
     val repository = remember {
         (context.applicationContext as JejakIbadahApplication).ibadahRepository
@@ -108,9 +119,18 @@ fun JejakScreen(
     val tahunKini = hariIni.year
     val bulanKini = hariIni.monthValue
 
-    // Filter jenis ibadah
-    val worshipFilters = listOf("Semua Salat", "Subuh", "Dzikir Pagi", "Tilawah", "Puasa")
-    var selectedFilter by remember { mutableStateOf("Semua Salat") }
+    // Filter jenis ibadah (tanpa Puasa sesuai kesepakatan tim)
+    val worshipFilters = listOf(
+        "Semua Shalat",
+        "Subuh",
+        "Zuhur",
+        "Asar",
+        "Magrib",
+        "Isya",
+        "Dzikir Pagi",
+        "Tilawah"
+    )
+    var selectedFilter by remember { mutableStateOf("Semua Shalat") }
 
     val jenisAktif by repository.jenisIbadahAktif.collectAsState(initial = emptyList())
     val semuaLogs by repository.allLogs.collectAsState(initial = emptyList())
@@ -131,7 +151,6 @@ fun JejakScreen(
     }
 
     // Streak & rekor dari seluruh riwayat (melintasi batas bulan), digabung per hari
-    // supaya filter multi-jenis (mis. "Semua Salat") tidak menghitung hari dua kali.
     val logsTerpilih = remember(semuaLogs, idsTerpilih) {
         StreakCalculator.gabungPerHari(semuaLogs.filter { it.typeId in idsTerpilih })
     }
@@ -157,7 +176,7 @@ fun JejakScreen(
         }.coerceAtLeast(0)
     }
 
-    // Status tombol Jeda/Freeze hari ini — diturunkan dari log, bukan state yang diingat
+    // Status tombol Jeda/Freeze hari ini — diturunkan dari log
     val logsHariIniTerpilih = remember(logsHariIni, idsTerpilih) {
         logsHariIni.filter { it.typeId in idsTerpilih }
     }
@@ -170,7 +189,7 @@ fun JejakScreen(
             .toMap()
     }
 
-    // Heatmap bulan yang sedang ditampilkan + persentase pemenuhan (bukan literal "92%")
+    // Heatmap bulan yang sedang ditampilkan + persentase pemenuhan
     val logsBulanTerpilih = remember(logsBulanTampil, idsTerpilih) {
         StreakCalculator.gabungPerHari(logsBulanTampil.filter { it.typeId in idsTerpilih })
     }
@@ -201,7 +220,6 @@ fun JejakScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            // Sumber blur untuk navbar liquid glass
             .hazeSource(hazeState)
     ) {
         LazyColumn(
@@ -242,7 +260,6 @@ fun JejakScreen(
                         )
                     }
 
-                    // Ikon pengaturan polos — tanpa bingkai lingkaran (declutter Ruang Tenang)
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -448,7 +465,7 @@ fun JejakScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Tombol Jeda Hari Ini (Ikon Vektor Pause)
+                            // Tombol Jeda Hari Ini
                             Surface(
                                 onClick = {
                                     val jadiAktif = !isJedaTodayActive
@@ -456,10 +473,8 @@ fun JejakScreen(
                                         if (jadiAktif) {
                                             kodesTerpilih.forEach { kode ->
                                                 when (statusPerKodeHariIni[kode]) {
-                                                    // Sudah tercatat aktif/jeda — jangan ditimpa.
                                                     "TEPAT_WAKTU", "TERLAMBAT", "JEDA" -> Unit
                                                     "FREEZE" -> {
-                                                        // Jeda menggantikan freeze hari ini — kuota dikembalikan.
                                                         val type = jenisAktif.firstOrNull { it.kode == kode }
                                                         if (type != null) {
                                                             repository.batalkanStreakFreeze(type.id, tahunKini, bulanKini)
@@ -470,7 +485,6 @@ fun JejakScreen(
                                                 }
                                             }
                                         } else {
-                                            // Matikan Jeda: kembalikan hanya yang berstatus JEDA.
                                             kodesTerpilih.forEach { kode ->
                                                 if (statusPerKodeHariIni[kode] == "JEDA") {
                                                     repository.catatIbadah(hariIniIso, kode, "BELUM")
@@ -518,7 +532,7 @@ fun JejakScreen(
                                 }
                             }
 
-                            // Tombol Streak Freeze (Ikon Vektor AcUnit)
+                            // Tombol Streak Freeze
                             Surface(
                                 onClick = {
                                     if (isFreezeTodayActive) {
@@ -697,7 +711,7 @@ fun JejakScreen(
             }
         }
 
-        // BottomSheet Koreksi Data Mundur (H-1 s.d. H-3)
+        // BottomSheet Koreksi Data Mundur (H-1 s.d. H-3) + Tombol Reset ke BELUM
         editingDay?.let { day ->
             val isoKoreksi = bulanTampil.atDay(day).toString()
             ModalBottomSheet(
@@ -720,7 +734,7 @@ fun JejakScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Pilih status pencatatan ibadah untuk tanggal ini. Nilai streak akan dihitung ulang otomatis dari log.",
+                        text = "Pilih status pencatatan ibadah ($selectedFilter) untuk tanggal ini. Nilai streak akan dihitung ulang otomatis dari log.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -799,6 +813,33 @@ fun JejakScreen(
                             Text("Jeda", fontWeight = FontWeight.SemiBold)
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                kodesTerpilih.forEach {
+                                    repository.catatIbadahDenganKoreksi(isoKoreksi, it, "BELUM")
+                                }
+                                editingDay = null
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hapus Status (Reset ke Belum)", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -820,13 +861,11 @@ private fun CalendarHeatmapCard(
 ) {
     val daysOfWeek = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Ahd")
     val yearMonth = YearMonth.of(tahun, bulan)
-    // Grid dimulai Senin (Sen = slot 0) — sesuai label daysOfWeek.
     val leadingEmptySlots = yearMonth.atDay(1).dayOfWeek.value - 1
     val jumlahHari = yearMonth.lengthOfMonth()
     val totalCells = leadingEmptySlots + jumlahHari
     val rowsCount = (totalCells + 6) / 7
     val namaBulan = NAMA_BULAN[bulan - 1]
-    // Tanggal koreksi H-1..H-3 yang jatuh di bulan tampil (masih boleh diedit).
     val hariKoreksiTampil = tanggalKoreksi
         .filter { it.startsWith("%04d-%02d".format(tahun, bulan)) }
         .mapNotNull { it.substringAfterLast('-').toIntOrNull() }
@@ -877,7 +916,6 @@ private fun CalendarHeatmapCard(
                     )
                 }
 
-                // Persentase sebagai teks netral — tanpa chip hijau
                 Text(
                     text = "$persentase% terpenuhi",
                     fontSize = 11.sp,
