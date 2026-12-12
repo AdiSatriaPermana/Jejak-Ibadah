@@ -1,5 +1,6 @@
 package app.project.kel7
 
+import app.project.kel7.data.preferences.UserPreferencesRepository
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +49,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.project.kel7.util.HijriCalendarHelper
 import app.project.kel7.data.local.SalatPreferences
 import app.project.kel7.domain.PrayerTimeCalculator
 import app.project.kel7.domain.StreakCalculator
@@ -178,9 +182,17 @@ fun HomeScreen(
     }
 
     // Tanggal Masehi hari ini otomatis
-    val todayDateText = remember {
+    val userPreferences = remember { UserPreferencesRepository(context) }
+    val hijriCorrection by userPreferences.hijriCorrection.collectAsState(initial = 0)
+
+    val todayDateText = remember(hijriCorrection) {
+        val today = LocalDate.now()
+        val hijri = HijriCalendarHelper.toHijri(
+            date = today,
+            correctionDays = hijriCorrection
+        )
         val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
-        "12 Jumadil Awal 1448 H • ${LocalDate.now().format(formatter)}"
+        "${hijri.formattedFull} • ${today.format(formatter)}"
     }
 
     // Hitung mundur real-time menuju salat berikutnya dari jadwalHarian
