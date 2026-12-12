@@ -56,6 +56,12 @@ fun LoginScreen(
     val uiState by authViewModel.uiState.collectAsState()
     val focusManager = LocalFocusManager.current
 
+    LaunchedEffect(uiState.currentUser) {
+        if (uiState.currentUser != null) {
+            onLoginSuccess()
+        }
+    }
+
     // 0 = Masuk, 1 = Daftar
     var authTab by remember { mutableIntStateOf(0) }
     var fullName by remember { mutableStateOf("") }
