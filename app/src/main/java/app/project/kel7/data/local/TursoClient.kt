@@ -73,8 +73,8 @@ object TursoClient {
                 val result = JSONObject(responseText)
                     .getJSONArray("results")
                     .getJSONObject(0)
-                if (result.optString("type") != "execute") {
-                    val message = result.optJSONObject("error")?.optString("message") ?: "Turso pipeline error"
+                if (result.optString("type") != "ok") {
+                    val message = result.optJSONObject("error")?.optString("message") ?: responseText
                     Result.failure(Exception(message))
                 } else {
                     val rows = result
@@ -149,7 +149,7 @@ object TursoClient {
                 val result = JSONObject(responseText)
                     .getJSONArray("results")
                     .getJSONObject(0)
-                if (result.optString("type") != "execute") {
+                if (result.optString("type") != "ok") {
                     val message = result.optJSONObject("error")?.optString("message") ?: "Turso pipeline error"
                     Result.failure(Exception(message))
                 } else {
