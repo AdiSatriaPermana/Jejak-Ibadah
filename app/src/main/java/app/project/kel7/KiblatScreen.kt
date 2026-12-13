@@ -59,6 +59,7 @@ import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.service.location.QiblaCalculator
 import app.project.kel7.service.sensor.CompassSensorManager
 import app.project.kel7.ui.theme.*
+import app.project.kel7.util.HariBesarIslam
 import app.project.kel7.util.HijriCalendarHelper
 
 data class HijriDayCellData(
@@ -184,12 +185,8 @@ fun KiblatScreen(
         val localeId = Locale.forLanguageTag("id-ID")
         weekStrip.map { (gregorian, hijri) ->
             val dayName = gregorian.dayOfWeek.getDisplayName(TextStyle.SHORT, localeId)
-            val isImportantDay = (hijri.month == 1 && hijri.day == 1) ||
-                    (hijri.month == 3 && hijri.day == 12) ||
-                    (hijri.month == 7 && hijri.day == 27) ||
-                    (hijri.month == 9 && hijri.day == 1) ||
-                    (hijri.month == 10 && hijri.day == 1) ||
-                    (hijri.month == 12 && hijri.day == 10)
+            // Sumber kebenaran hari besar: registry HariBesarIslam (bukan hardcode)
+            val isImportantDay = HariBesarIslam.cari(hijri.month, hijri.day) != null
             HijriDayCellData(
                 dayName = dayName,
                 gregorianDay = gregorian.dayOfMonth,
@@ -205,9 +202,9 @@ fun KiblatScreen(
         val first = weekStrip.first().second
         val last = weekStrip.last().second
         if (first.monthName == last.monthName) {
-            "${first.monthName}${first.year} H"
+            "${first.monthName} ${first.year} H"
         } else {
-            "${first.monthName} – ${last.monthName}${last.year} H"
+            "${first.monthName} – ${last.monthName} ${last.year} H"
         }
     }
 
@@ -217,7 +214,7 @@ fun KiblatScreen(
         val last = weekStrip.last().first
         val m1 = first.month.getDisplayName(TextStyle.FULL, localeId)
         val m2 = last.month.getDisplayName(TextStyle.FULL, localeId)
-        if (m1 == m2) "$m1 ${first.year}" else "$m1 – $m2${last.year}"
+        if (m1 == m2) "$m1 ${first.year}" else "$m1 – $m2 ${last.year}"
     }
 
     val hazeState = rememberHazeState()
