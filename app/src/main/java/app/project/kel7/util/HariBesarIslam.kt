@@ -142,4 +142,19 @@ object HariBesarIslam {
     /** Puasa sunnah pada hari berikutnya — untuk pengingat H-1 */
     fun puasaSunnahBesok(date: LocalDate, correctionDays: Int = 0): String? =
         puasaSunnahHariIni(date.plusDays(1), correctionDays)
+
+    /** Deskripsi panjang puasa sunnah berulang (untuk dialog keterangan) */
+    fun keteranganPuasaSunnah(nama: String): String = when (nama) {
+        "Ayyamul Bidh" ->
+            "Ayyamul Bidh — puasa sunnah pada tanggal 13, 14, dan 15 setiap bulan Hijriah. " +
+                "Rasulullah SAW bersabda: berpuasa tiga hari setiap bulan sama dengan berpuasa selamanya."
+
+        "Senin & Kamis" ->
+            "Puasa Senin & Kamis — puasa sunnah yang dianjurkan setiap hari Senin dan Kamis. " +
+                "Rasulullah SAW bersabda: amalan-amalan diperlihatkan pada hari Senin dan Kamis, " +
+                "maka aku suka diperlihatkan dalam keadaan berpuasa."
+
+        else ->
+            "Puasa sunnah — ibadah puasa di luar kewajiban yang sangat dianjurkan dalam syariat Islam."
+    }
 }

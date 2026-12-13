@@ -58,6 +58,9 @@ import app.project.kel7.data.preferences.UserPreferencesRepository
 import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.service.location.QiblaCalculator
 import app.project.kel7.service.sensor.CompassSensorManager
+import app.project.kel7.ui.components.KeteranganHari
+import app.project.kel7.ui.components.KeteranganHariDialog
+import app.project.kel7.ui.components.buatKeteranganHari
 import app.project.kel7.ui.theme.*
 import app.project.kel7.util.HariBesarIslam
 import app.project.kel7.util.HijriCalendarHelper
@@ -68,8 +71,17 @@ data class HijriDayCellData(
     val hijriDay: String,
     val isAyyamulBidh: Boolean = false,
     val isHolidayHighlight: Boolean = false,
-    val isWeekend: Boolean = false
-)
+    val isWeekend: Boolean = false,
+    /** Hari besar Islam pada tanggal ini (null jika bukan hari besar) */
+    val event: app.project.kel7.util.HariBesar? = null,
+    /** Puasa sunnah berulang pada tanggal ini, mis. "Senin & Kamis" / "Ayyamul Bidh" */
+    val puasaSunnah: String? = null,
+    /** Data keterangan untuk dialog — dibangun sekali saat mapping minggu */
+    val keterangan: KeteranganHari? = null
+) {
+    /** Ditandai titik kecil pada cell jika ada hari besar ATAU puasa sunnah */
+    val isMarked: Boolean get() = event != null || puasaSunnah != null
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,6 +189,9 @@ fun KiblatScreen(
     // Navigasi minggu pada kalender Hijriah (0 = minggu aktif)
     var weekOffset by remember { mutableIntStateOf(0) }
 
+    // Cell kalender yang sedang diklik → dialog keterangan hari
+    var selectedCell by remember { mutableStateOf<HijriDayCellData?>(null) }
+
     val weekStrip = remember(weekOffset, hijriCorrection) {
         HijriCalendarHelper.getWeekStrip(weekOffset = weekOffset, correctionDays = hijriCorrection)
     }
@@ -186,14 +201,21 @@ fun KiblatScreen(
         weekStrip.map { (gregorian, hijri) ->
             val dayName = gregorian.dayOfWeek.getDisplayName(TextStyle.SHORT, localeId)
             // Sumber kebenaran hari besar: registry HariBesarIslam (bukan hardcode)
-            val isImportantDay = HariBesarIslam.cari(hijri.month, hijri.day) != null
+            val event = HariBesarIslam.cari(hijri.month, hijri.day)
+            // Puasa sunnah berulang hanya jika bukan hari besar (hari besar menang)
+            val puasaSunnah = if (event == null) {
+                HariBesarIslam.puasaSunnahHariIni(gregorian, hijriCorrection)
+            } else null
             HijriDayCellData(
                 dayName = dayName,
                 gregorianDay = gregorian.dayOfMonth,
                 hijriDay = "${hijri.day} H",
                 isAyyamulBidh = hijri.isAyyamulBidh,
-                isHolidayHighlight = isImportantDay,
-                isWeekend = gregorian.dayOfWeek.value == 7
+                isHolidayHighlight = event != null,
+                isWeekend = gregorian.dayOfWeek.value == 7,
+                event = event,
+                puasaSunnah = puasaSunnah,
+                keterangan = buatKeteranganHari(event, puasaSunnah, hijri, gregorian, localeId)
             )
         }
     }
@@ -388,9 +410,18 @@ fun KiblatScreen(
                     subtitleMonth = gregorianSubtitle,
                     isDark = isDarkTheme,
                     onPrevWeek = { weekOffset -= 1 },
-                    onNextWeek = { weekOffset += 1 }
+                    onNextWeek = { weekOffset += 1 },
+                    onCellClick = { selectedCell = it }
                 )
             }
+        }
+
+        // Dialog keterangan hari (dari cell kalender yang diklik)
+        selectedCell?.keterangan?.let { info ->
+            KeteranganHariDialog(
+                info = info,
+                onDismiss = { selectedCell = null }
+            )
         }
 
         // 4. Floating Pill Navbar Konsisten (Index 3 = Kiblat aktif)
@@ -896,7 +927,8 @@ private fun HijriCalendarCard(
     subtitleMonth: String,
     isDark: Boolean,
     onPrevWeek: () -> Unit,
-    onNextWeek: () -> Unit
+    onNextWeek: () -> Unit,
+    onCellClick: (HijriDayCellData) -> Unit
 ) {
     val activeAccent = if (isDark) BrandCyan else BrandBlue
 
@@ -1007,9 +1039,26 @@ private fun HijriCalendarCard(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(cellBg)
                                 .border(1.dp, cellBorder, RoundedCornerShape(12.dp))
+                                .clickable { onCellClick(cell) }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            // Penanda titik: hari besar / puasa sunnah (pojok kanan atas)
+                            if (cell.isMarked) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 5.dp, end = 5.dp)
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                cell.isHolidayHighlight -> Color.White
+                                                else -> activeAccent
+                                            }
+                                        )
+                                )
+                            }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = "${cell.gregorianDay}",
