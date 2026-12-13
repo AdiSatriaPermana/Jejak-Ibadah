@@ -1,5 +1,11 @@
 package app.project.kel7
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import app.project.kel7.data.preferences.UserPreferencesRepository
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,8 +59,13 @@ import app.project.kel7.util.HijriCalendarHelper
 import app.project.kel7.data.local.SalatPreferences
 import app.project.kel7.domain.PrayerTimeCalculator
 import app.project.kel7.domain.StreakCalculator
+import app.project.kel7.service.alarm.AzanAlarmScheduler
+import app.project.kel7.service.location.GpsTidakTersediaException
+import app.project.kel7.service.location.IzinLokasiTidakAdaException
+import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.service.location.QiblaCalculator
 import app.project.kel7.ui.theme.*
+import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
 
 data class PrayerSlot(
@@ -63,6 +74,14 @@ data class PrayerSlot(
     val isDone: Boolean = false,
     val isNext: Boolean = false
 )
+
+/** Status kalibrasi lokasi dari tag lokasi di top bar Beranda. */
+private sealed interface KalibrasiStatus {
+    object Idle : KalibrasiStatus
+    object Loading : KalibrasiStatus
+    object Sukses : KalibrasiStatus
+    data class Gagal(val pesan: String) : KalibrasiStatus
+}
 
 enum class IbadahCategory {
     SALAT, DZIKIR, TILAWAH
@@ -224,6 +243,85 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val todayIso = remember { LocalDate.now().toString() }
 
+    // --- Kalibrasi lokasi dari tag lokasi di top bar (Fase 3) ---
+    // Penyimpanan lewat SalatPreferences.shared StateFlow → jadwal salat & kiblat
+    // di Beranda ikut menghitung ulang otomatis, dan tag kota berubah reaktif.
+    val locationTracker = remember { LocationTracker(context) }
+    val azanScheduler = remember { AzanAlarmScheduler(context) }
+    var kalibrasiStatus by remember { mutableStateOf<KalibrasiStatus>(KalibrasiStatus.Idle) }
+    var izinDitolak by remember { mutableStateOf(false) }
+
+    // Kalibrasi GPS: loading → sukses (jadwal azan dijadwalkan ulang) / gagal (pesan ramah).
+    fun jalankanKalibrasiSekarang() {
+        kalibrasiStatus = KalibrasiStatus.Loading
+        scope.launch {
+            val hasil = locationTracker.kalibrasiLokasi()
+            kalibrasiStatus = if (hasil.isSuccess) {
+                // Alarm azan ikut menyesuaikan koordinat & jadwal baru.
+                azanScheduler.jadwalkanSemuaHarian()
+                KalibrasiStatus.Sukses
+            } else {
+                KalibrasiStatus.Gagal(
+                    when (hasil.exceptionOrNull()) {
+                        is IzinLokasiTidakAdaException -> "Izin lokasi belum diberikan"
+                        is GpsTidakTersediaException -> "Sinyal GPS belum ketemu, coba lagi"
+                        else -> "Kalibrasi gagal, coba lagi"
+                    }
+                )
+            }
+        }
+    }
+
+    val izinLokasiLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { hasil ->
+        val diberikan = hasil[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            hasil[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (diberikan) {
+            izinDitolak = false
+            jalankanKalibrasiSekarang()
+        } else {
+            izinDitolak = true
+            kalibrasiStatus =
+                KalibrasiStatus.Gagal("Izin lokasi ditolak — ketuk lagi untuk buka Pengaturan")
+        }
+    }
+
+    fun mulaiKalibrasi() {
+        when {
+            locationTracker.hasLocationPermission() -> jalankanKalibrasiSekarang()
+            // Izin pernah ditolak → arahkan ke pengaturan aplikasi.
+            izinDitolak -> {
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+            else -> izinLokasiLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    // Status sukses/gagal bersifat sementara agar tag kembali normal dengan sendirinya.
+    LaunchedEffect(kalibrasiStatus) {
+        when (kalibrasiStatus) {
+            is KalibrasiStatus.Sukses -> {
+                delay(4_000L)
+                kalibrasiStatus = KalibrasiStatus.Idle
+            }
+            is KalibrasiStatus.Gagal -> {
+                delay(7_000L)
+                kalibrasiStatus = KalibrasiStatus.Idle
+            }
+            else -> Unit
+        }
+    }
+
     val jenisAktif by repository.jenisIbadahAktif.collectAsState(initial = emptyList())
     val logsHariIni by repository.logsByTanggal(todayIso).collectAsState(initial = emptyList())
     val semuaLogs by repository.allLogs.collectAsState(initial = emptyList())
@@ -337,6 +435,8 @@ fun HomeScreen(
                     city = cityName,
                     dateText = todayDateText,
                     isDark = isDarkTheme,
+                    kalibrasiStatus = kalibrasiStatus,
+                    onKalibrasiClick = { mulaiKalibrasi() },
                     onSettingsClick = onOpenSettings
                 )
             }
@@ -724,13 +824,22 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Top bar Beranda: tag lokasi kini tombol kalibrasi — ketuk untuk mengambil fix GPS
+ * segar & menyesuaikan jadwal salat. Status tampil di baris bawah (loading/gagal).
+ */
 @Composable
 private fun DashboardTopBar(
     city: String,
     dateText: String,
     isDark: Boolean,
+    kalibrasiStatus: KalibrasiStatus,
+    onKalibrasiClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
+    val aksen = if (isDark) BrandCyan else BrandBlue
+    val memuat = kalibrasiStatus is KalibrasiStatus.Loading
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -739,29 +848,65 @@ private fun DashboardTopBar(
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        enabled = !memuat,
+                        onClickLabel = "Kalibrasi lokasi saat ini",
+                        role = Role.Button,
+                        onClick = onKalibrasiClick
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.LocationOn,
-                    contentDescription = "Lokasi",
-                    tint = if (isDark) BrandCyan else BrandBlue,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (memuat) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = aksen
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.LocationOn,
+                        contentDescription = "Kalibrasi lokasi saat ini",
+                        tint = aksen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Text(
                     text = city,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) BrandCyan else BrandBlue,
+                    color = aksen,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (kalibrasiStatus is KalibrasiStatus.Sukses) {
+                    Text(
+                        text = "Terkalibrasi",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .background(Color(0xFF0D9488), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(2.dp))
+            // Baris kedua: tanggal normal; saat kalibrasi menampilkan status proses/hasil.
+            val (barisBawah, warnaBawah) = when (kalibrasiStatus) {
+                is KalibrasiStatus.Loading ->
+                    "Mengkalibrasi lokasi…" to MaterialTheme.colorScheme.onSurfaceVariant
+                is KalibrasiStatus.Gagal ->
+                    kalibrasiStatus.pesan to MaterialTheme.colorScheme.error
+                else -> dateText to MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Text(
-                text = dateText,
+                text = barisBawah,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = warnaBawah,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
