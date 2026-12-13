@@ -19,8 +19,8 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        // applicationId TIDAK ikut di-rename (lihat app/build.gradle.kts) — packageName
-        // device tetap "lat.pam.jejakibadah" supaya data & migrasi Room di device tidak hilang.
-        assertEquals("lat.pam.jejakibadah", appContext.packageName)
+        // Bandingkan dengan BuildConfig.APPLICATION_ID supaya tidak basi saat
+        // applicationId diubah (lihat app/build.gradle.kts).
+        assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
     }
 }

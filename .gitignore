@@ -20,3 +20,8 @@ local.properties
 proxy/node_modules/
 proxy/.wrangler/
 proxy/.dev.vars
+
+# Artifact rilis & keystore — jangan pernah di-commit
+*.jks
+*.keystore
+app/release/

@@ -26,7 +26,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "lat.pam.jejakibadah"
+        // applicationId HARUS sama dengan package name di Play Console
+        // (listing sudah dibuat dengan app.project.kel7 — package name Play
+        // bersifat permanen dan tidak bisa diubah setelah app dibuat)
+        applicationId = "app.project.kel7"
         minSdk = 27
         targetSdk = 37
         versionCode = 1
@@ -43,7 +46,7 @@ android {
         if (tursoUrl.isBlank() || tursoToken.isBlank()) {
             throw GradleException(
                 "TURSO_HTTP_URL / TURSO_AUTH_TOKEN tidak ditemukan atau kosong di local.properties! " +
-                "Pastikan file local.properties terisi konfigurasi Turso sebelum me-build project."
+                        "Pastikan file local.properties terisi konfigurasi Turso sebelum me-build project."
             )
         }
         buildConfigField("String", "TURSO_HTTP_URL", "\"$tursoUrl\"")
@@ -52,6 +55,7 @@ android {
 
     buildTypes {
         release {
+            isDebuggable = false
             // Fix keamanan S7: R8/minify aktif di release — shrink + obfuscate
             // (nama class/method diacak) supaya hasil reverse-engineering APK jauh
             // lebih sulit. Aturan keep tambahan ada di proguard-rules.pro.
@@ -64,6 +68,7 @@ android {
             )
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
