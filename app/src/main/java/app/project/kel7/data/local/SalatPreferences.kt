@@ -11,13 +11,17 @@ class SalatPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("jejak_ibadah_salat_prefs", Context.MODE_PRIVATE)
 
-    private val _namaKota = MutableStateFlow(getNamaKotaSync())
+    init {
+        // Seed state lokasi bersama (companion) sekali per proses supaya semua
+        // instance SalatPreferences berbagi StateFlow yang sama — update dari
+        // layar mana pun (Settings, Kiblat, kalibrasi Beranda) langsung terlihat.
+        seedLokasiBersama()
+    }
+
+    // State lokasi dibagikan di companion object. API publik tetap sama,
+    // hanya sumber StateFlow-nya yang kini per-proses, bukan per-instance.
     val namaKota: StateFlow<String> = _namaKota.asStateFlow()
-
-    private val _latitude = MutableStateFlow(getLatitudeSync())
     val latitude: StateFlow<Double> = _latitude.asStateFlow()
-
-    private val _longitude = MutableStateFlow(getLongitudeSync())
     val longitude: StateFlow<Double> = _longitude.asStateFlow()
 
     private val _metodeSalat = MutableStateFlow(getMetodeSync())
@@ -35,7 +39,6 @@ class SalatPreferences(context: Context) {
     private val _modeAzan = MutableStateFlow(getModeAzanSync())
     val modeAzan: StateFlow<String> = _modeAzan.asStateFlow()
 
-    private val _gpsAuto = MutableStateFlow(getGpsAutoSync())
     val gpsAuto: StateFlow<Boolean> = _gpsAuto.asStateFlow()
 
     fun getNamaKotaSync(): String = prefs.getString(KEY_NAMA_KOTA, "Bandung, ID") ?: "Bandung, ID"
@@ -47,6 +50,24 @@ class SalatPreferences(context: Context) {
     fun getAudioAzanSync(): String = prefs.getString(KEY_AUDIO_AZAN, "azan_makkah") ?: "azan_makkah"
     fun getModeAzanSync(): String = prefs.getString(KEY_MODE_AZAN, MODE_SUARA_ADZAN) ?: MODE_SUARA_ADZAN
     fun getGpsAutoSync(): Boolean = prefs.getBoolean(KEY_GPS_AUTO, true)
+
+    /**
+     * Seed state lokasi bersama sekali per proses. Dipanggil dari [init].
+     * Nilai awal diambil dari SharedPreferences (sumber kebenaran yang sama
+     * dengan getter sync), lalu disimpan ke StateFlow milik companion supaya
+     * seluruh instance SalatPreferences berbagi state yang sama.
+     */
+    private fun seedLokasiBersama() {
+        if (seeded) return
+        synchronized(seedLock) {
+            if (seeded) return
+            _namaKota.value = getNamaKotaSync()
+            _latitude.value = getLatitudeSync()
+            _longitude.value = getLongitudeSync()
+            _gpsAuto.value = getGpsAutoSync()
+            seeded = true
+        }
+    }
 
     fun simpanLokasi(kota: String, lat: Double, lon: Double) {
         prefs.edit()
@@ -90,6 +111,20 @@ class SalatPreferences(context: Context) {
     }
 
     companion object {
+        // ---- State lokasi BERSAMA untuk seluruh instance (per proses) ----
+        // Sebelumnya tiap instance punya StateFlow sendiri sehingga update dari
+        // satu layar tidak terlihat di layar lain. Nilai default di bawah sama
+        // persis dengan default di getter sync, lalu di-seed dari SharedPreferences
+        // oleh seedLokasiBersama() saat instance pertama dibuat.
+        private val _namaKota = MutableStateFlow("Bandung, ID")
+        private val _latitude = MutableStateFlow(-6.9175)
+        private val _longitude = MutableStateFlow(107.6191)
+        private val _gpsAuto = MutableStateFlow(true)
+
+        @Volatile
+        private var seeded = false
+        private val seedLock = Any()
+
         // Mode notifikasi azan — disimpan di SharedPreferences, bukan state lokal,
         // supaya pilihan user tetap berlaku setelah aplikasi ditutup.
         // Nilai "AZAN"/"GETAR" dipertahankan agar kompatibel dengan yang sudah tersimpan.
