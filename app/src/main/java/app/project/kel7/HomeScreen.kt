@@ -65,7 +65,14 @@ import app.project.kel7.service.location.GpsTidakTersediaException
 import app.project.kel7.service.location.IzinLokasiTidakAdaException
 import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.service.location.QiblaCalculator
+import app.project.kel7.ui.components.KeteranganHari
+import app.project.kel7.ui.components.KeteranganHariDialog
+import app.project.kel7.ui.components.buatKeteranganHari
 import app.project.kel7.ui.theme.*
+import app.project.kel7.util.HariBesar
+import app.project.kel7.util.HariBesarIslam
+import app.project.kel7.util.JenisHariBesar
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
 
@@ -220,6 +227,13 @@ fun HomeScreen(
         val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
         "${hijri.formattedFull} • ${today.format(formatter)}"
     }
+
+    // --- Kabar Hari Ini (Fase 4): puasa/hari besar hari ini → besok → event terdekat ---
+    val kabarHariIni = remember(hijriCorrection) {
+        hitungKabarHariIni(LocalDate.now(), hijriCorrection)
+    }
+    // Dialog keterangan hari — dibuka dari card Kabar Hari Ini (sama dgn dialog kalender)
+    var keteranganTerpilih by remember { mutableStateOf<KeteranganHari?>(null) }
 
     // Hitung mundur real-time menuju salat berikutnya dari jadwalHarian
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -556,6 +570,26 @@ fun HomeScreen(
                     }
                 )
             }
+
+            // 6. Card "Kabar Hari Ini" — puasa/hari besar terdekat (Fase 4)
+            // Hanya tampil bila ada kejadian Islam dalam 400 hari ke depan.
+            kabarHariIni?.let { kabar ->
+                item {
+                    PengingatHariIniCard(
+                        kabar = kabar,
+                        isDark = isDarkTheme,
+                        onClick = { keteranganTerpilih = kabar.keterangan }
+                    )
+                }
+            }
+        }
+
+        // Dialog keterangan hari dari card Kabar Hari Ini (dialog sama dgn kalender)
+        keteranganTerpilih?.let { info ->
+            KeteranganHariDialog(
+                info = info,
+                onDismiss = { keteranganTerpilih = null }
+            )
         }
 
         // 6. Floating Pill Bottom Navigation Bar
@@ -1317,6 +1351,159 @@ private fun IbadahChecklistCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// --- Kabar Hari Ini (Fase 4) ------------------------------------------------
+
+/** Data tampilan card "Kabar Hari Ini" di bagian bawah Beranda. */
+private data class KabarHariIni(
+    /** Label kanan atas: "Hari Ini" / "Besok" / "15 Agustus" */
+    val periode: String,
+    /** Judul utama, mis. "Puasa Arafah" */
+    val judul: String,
+    /** "9 Zulhijah 1448 H • Sabtu, 15 Agustus 2026" */
+    val tanggalLine: String,
+    /** Payload dialog — sama dengan yang dibuka dari cell kalender */
+    val keterangan: KeteranganHari
+)
+
+/**
+ * Menentukan kejadian Islam yang paling relevan untuk card Kabar Hari Ini.
+ * Prioritas: puasa hari ini → hari besar hari ini → puasa/hari besar besok →
+ * puasa sunnah besok → event tetap terdekat (scan s/d 400 hari, fleksibel
+ * terhadap pergeseran Hijriah ±11 hari/tahun). Null bila tidak ada kejadian.
+ *
+ * Puasa berulang (Ayyamul Bidh / Senin & Kamis) hanya diprioritaskan bila tidak
+ * ada hari besar tetap pada hari itu — konsisten dengan penanda kalender.
+ */
+private fun hitungKabarHariIni(hariIni: LocalDate, correctionDays: Int): KabarHariIni? {
+    val formatterMasehi =
+        DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID"))
+    val formatterPendek =
+        DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("id-ID"))
+
+    fun buat(periode: String, masehi: LocalDate, event: HariBesar?, puasa: String?): KabarHariIni {
+        val hijri = HijriCalendarHelper.toHijri(masehi, correctionDays)
+        val info = buatKeteranganHari(event, puasa, hijri, masehi)
+        return KabarHariIni(
+            periode = periode,
+            judul = info.judul,
+            tanggalLine = "${info.tanggalHijri} • ${masehi.format(formatterMasehi)}",
+            keterangan = info
+        )
+    }
+
+    // 1 & 2. Hari ini — hari besar tetap (puasa atau peringatan) selalu didahulukan
+    val eventHariIni = HariBesarIslam.untukTanggal(hariIni, correctionDays)
+    when (eventHariIni?.jenis) {
+        JenisHariBesar.PUASA -> return buat("Hari Ini", hariIni, eventHariIni, null)
+        JenisHariBesar.HARI_BESAR -> return buat("Hari Ini", hariIni, eventHariIni, null)
+        null -> Unit
+    }
+    // 3. Puasa sunnah berulang hari ini (bila tidak ada hari besar tetap)
+    HariBesarIslam.puasaSunnahHariIni(hariIni, correctionDays)?.let {
+        return buat("Hari Ini", hariIni, null, it)
+    }
+
+    // 4 & 5. Besok — hari besar tetap lalu puasa sunnah berulang
+    val besok = hariIni.plusDays(1)
+    HariBesarIslam.untukTanggal(besok, correctionDays)?.let {
+        return buat("Besok", besok, it, null)
+    }
+    HariBesarIslam.puasaSunnahHariIni(besok, correctionDays)?.let {
+        return buat("Besok", besok, null, it)
+    }
+
+    // 6. Event tetap terdekat setelah besok
+    for (i in 2..400L) {
+        val tanggal = hariIni.plusDays(i)
+        val event = HariBesarIslam.untukTanggal(tanggal, correctionDays) ?: continue
+        return buat(tanggal.format(formatterPendek), tanggal, event, null)
+    }
+    return null
+}
+
+/**
+ * Card "Kabar Hari Ini" — ringkasan puasa sunnah / hari besar Islam terdekat.
+ * Ketuk untuk membuka dialog keterangan hari yang sama dengan kalender Hijriah.
+ */
+@Composable
+private fun PengingatHariIniCard(
+    kabar: KabarHariIni,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val accent = if (kabar.keterangan.isPuasa) {
+        if (isDark) BrandCyan else BrandBlue
+    } else {
+        MaterialTheme.colorScheme.secondary
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Notifications,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Kabar hari ini",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = kabar.periode,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = kabar.judul,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = kabar.tanggalLine,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
