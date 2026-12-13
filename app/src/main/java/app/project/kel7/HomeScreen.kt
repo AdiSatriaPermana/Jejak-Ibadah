@@ -101,9 +101,13 @@ data class DailyIbadahItem(
     val iconTint: Color
 )
 
-/** Urutan 5 baris checklist di Beranda (paritas dengan desain lama; data dari Room). */
+/** Urutan baris checklist di Beranda (5 salat wajib lengkap + dzikir pagi + tilawah; data dari Room). */
 private val URUTAN_CHECKLIST =
-    listOf("SALAT_SUBUH", "SALAT_ZUHUR", "SALAT_ASAR", "DZIKIR_PAGI", "TILAWAH")
+    listOf(
+        "SALAT_SUBUH", "SALAT_ZUHUR", "SALAT_ASAR",
+        "SALAT_MAGRIB", "SALAT_ISYA",
+        "DZIKIR_PAGI", "TILAWAH"
+    )
 
 /** Status log yang dihitung "selesai" untuk chip & strip. */
 private val STATUS_SELESAI = setOf("TEPAT_WAKTU", "TERLAMBAT", "FREEZE")
@@ -123,6 +127,8 @@ private fun tampilanIbadah(kode: String): TampilanIbadah? = when (kode) {
     "SALAT_SUBUH" -> TampilanIbadah("Subuh", "04:08", null, "", Icons.Rounded.WbTwilight, EmeraldLight, IbadahCategory.SALAT)
     "SALAT_ZUHUR" -> TampilanIbadah("Zuhur", "11:44", null, "", Icons.Rounded.WbSunny, AmberLight, IbadahCategory.SALAT)
     "SALAT_ASAR" -> TampilanIbadah("Asar", "15:12", null, "", Icons.Rounded.Schedule, BrandBlue, IbadahCategory.SALAT)
+    "SALAT_MAGRIB" -> TampilanIbadah("Magrib", "18:05", null, "", Icons.Rounded.WbTwilight, Color(0xFFF97316), IbadahCategory.SALAT)
+    "SALAT_ISYA" -> TampilanIbadah("Isya", "19:15", null, "", Icons.Rounded.NightsStay, Color(0xFF6D28D9), IbadahCategory.SALAT)
     "DZIKIR_PAGI" -> TampilanIbadah(null, "", "Al-Ma'tsurat", "Dzikir Pagi", Icons.Rounded.AutoAwesome, Color(0xFF0D9488), IbadahCategory.DZIKIR)
     "TILAWAH" -> TampilanIbadah(null, "", null, "Juz 14 • Hal 270", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF4F46E5), IbadahCategory.TILAWAH)
     else -> null
@@ -338,6 +344,8 @@ fun HomeScreen(
                     "SALAT_SUBUH" -> jadwalHarian.subuh
                     "SALAT_ZUHUR" -> jadwalHarian.zuhur
                     "SALAT_ASAR" -> jadwalHarian.asar
+                    "SALAT_MAGRIB" -> jadwalHarian.magrib
+                    "SALAT_ISYA" -> jadwalHarian.isya
                     else -> null
                 }
                 val tampilan = if (jamDinamis != null) {
