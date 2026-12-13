@@ -38,8 +38,14 @@ android {
         // TURSO_AUTH_TOKEN kini berisi APP_KEY (bukan token database Turso).
         // Token Turso yang asli hanya hidup sebagai secret server di worker —
         // jangan pernah mengisinya di local.properties.
-        val tursoUrl = localProperties.getProperty("TURSO_HTTP_URL") ?: ""
-        val tursoToken = localProperties.getProperty("TURSO_AUTH_TOKEN") ?: ""
+        val tursoUrl = localProperties.getProperty("TURSO_HTTP_URL")?.trim() ?: ""
+        val tursoToken = localProperties.getProperty("TURSO_AUTH_TOKEN")?.trim() ?: ""
+        if (tursoUrl.isBlank() || tursoToken.isBlank()) {
+            throw GradleException(
+                "TURSO_HTTP_URL / TURSO_AUTH_TOKEN tidak ditemukan atau kosong di local.properties! " +
+                "Pastikan file local.properties terisi konfigurasi Turso sebelum me-build project."
+            )
+        }
         buildConfigField("String", "TURSO_HTTP_URL", "\"$tursoUrl\"")
         buildConfigField("String", "TURSO_AUTH_TOKEN", "\"$tursoToken\"")
     }

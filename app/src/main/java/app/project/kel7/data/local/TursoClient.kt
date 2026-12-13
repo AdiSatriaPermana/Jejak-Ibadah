@@ -34,11 +34,17 @@ object TursoClient {
     private val TURSO_HTTP_URL: String = BuildConfig.TURSO_HTTP_URL
     private val APP_KEY: String = BuildConfig.TURSO_AUTH_TOKEN
 
+    private fun isConfigValid(): Boolean =
+        TURSO_HTTP_URL.isNotBlank() && TURSO_HTTP_URL.startsWith("http")
+
     /**
      * Cek apakah email sudah terdaftar di `app_users`.
      * Dipakai saat register supaya tidak menimpa akun yang sudah ada.
      */
     suspend fun emailExists(email: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!isConfigValid()) {
+            return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+        }
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -102,6 +108,9 @@ object TursoClient {
         email: String,
         passwordHash: String
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!isConfigValid()) {
+            return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+        }
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -171,6 +180,9 @@ object TursoClient {
     suspend fun fetchUserAuthByEmail(
         email: String
     ): Result<Pair<TursoUserDto, String>?> = withContext(Dispatchers.IO) {
+        if (!isConfigValid()) {
+            return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+        }
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -239,6 +251,9 @@ object TursoClient {
         email: String,
         passwordHash: String
     ): Result<TursoUserDto?> = withContext(Dispatchers.IO) {
+        if (!isConfigValid()) {
+            return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+        }
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -308,6 +323,9 @@ object TursoClient {
         email: String,
         newPasswordHash: String
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!isConfigValid()) {
+            return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+        }
         try {
             val url = URL("$TURSO_HTTP_URL/v2/pipeline")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -358,6 +376,9 @@ object TursoClient {
 
     suspend fun pushIbadahLogsToTurso(logs: List<TursoIbadahLogDto>): Result<Unit> =
         withContext(Dispatchers.IO) {
+            if (!isConfigValid()) {
+                return@withContext Result.failure(Exception("Konfigurasi server Turso belum diatur di local.properties"))
+            }
             try {
                 val url = URL("$TURSO_HTTP_URL/v2/pipeline")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
