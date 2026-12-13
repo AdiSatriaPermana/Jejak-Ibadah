@@ -48,6 +48,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Penerima pengingat puasa sunnah & hari besar Islam + penjadwalan ulang pasca-reboot -->
+        <receiver
+            android:name=".service.alarm.PengingatReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.project.kel7.ACTION_PENGINGAT" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Bagikan berkas CSV ekspor (SettingsScreen → CsvExporter) — Orang 2, Fase 8 -->
         <provider
             android:name="androidx.core.content.FileProvider"

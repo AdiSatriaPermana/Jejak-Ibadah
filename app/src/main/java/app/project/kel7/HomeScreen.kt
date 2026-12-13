@@ -60,6 +60,7 @@ import app.project.kel7.data.local.SalatPreferences
 import app.project.kel7.domain.PrayerTimeCalculator
 import app.project.kel7.domain.StreakCalculator
 import app.project.kel7.service.alarm.AzanAlarmScheduler
+import app.project.kel7.service.alarm.PengingatScheduler
 import app.project.kel7.service.location.GpsTidakTersediaException
 import app.project.kel7.service.location.IzinLokasiTidakAdaException
 import app.project.kel7.service.location.LocationTracker
@@ -254,6 +255,7 @@ fun HomeScreen(
     // di Beranda ikut menghitung ulang otomatis, dan tag kota berubah reaktif.
     val locationTracker = remember { LocationTracker(context) }
     val azanScheduler = remember { AzanAlarmScheduler(context) }
+    val pengingatScheduler = remember { PengingatScheduler(context) }
     var kalibrasiStatus by remember { mutableStateOf<KalibrasiStatus>(KalibrasiStatus.Idle) }
     var izinDitolak by remember { mutableStateOf(false) }
 
@@ -265,6 +267,8 @@ fun HomeScreen(
             kalibrasiStatus = if (hasil.isSuccess) {
                 // Alarm azan ikut menyesuaikan koordinat & jadwal baru.
                 azanScheduler.jadwalkanSemuaHarian()
+                // Pengingat puasa/hari besar dihitung ulang dengan koreksi Hijriah terbaru.
+                pengingatScheduler.jadwalkanSemua()
                 KalibrasiStatus.Sukses
             } else {
                 KalibrasiStatus.Gagal(

@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import app.project.kel7.ui.navigation.JejakIbadahNavGraph
 import app.project.kel7.ui.navigation.Routes
 import app.project.kel7.service.alarm.AzanAlarmScheduler
+import app.project.kel7.service.alarm.PengingatScheduler
 import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.ui.theme.JejakIbadahTheme
 
@@ -46,13 +47,16 @@ class MainActivity : ComponentActivity() {
             val coroutineScope = rememberCoroutineScope()
             val locationTracker = remember { LocationTracker(context) }
             val azanScheduler = remember { AzanAlarmScheduler(context) }
+            val pengingatScheduler = remember { PengingatScheduler(context) }
 
-            // Efek samping izin: ambil lokasi terakhir + jadwalkan azan harian.
+            // Efek samping izin: ambil lokasi terakhir + jadwalkan azan harian
+            // + jadwalkan pengingat puasa/hari besar (jendela 60 hari).
             // Dipanggil SEKALI dari IzinScreen (bukan lagi saat aplikasi dibuka).
             val onIzinSelesai: () -> Unit = {
                 coroutineScope.launch {
                     locationTracker.ambilLokasiTerakhir()
                     azanScheduler.jadwalkanSemuaHarian()
+                    pengingatScheduler.jadwalkanSemua()
                 }
             }
 
