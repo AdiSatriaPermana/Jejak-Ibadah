@@ -185,6 +185,16 @@ class AzanReceiver : BroadcastReceiver() {
 
         private var mediaPlayer: MediaPlayer? = null
 
+        // Peta statis name -> R.raw. DAFTAR INI WAJIB: ShrinkResources menghapus file mp3
+        // azan yang hanya diakses refleksi getIdentifier() dari build release/AAB —
+        // akibatnya di HP user getIdentifier balikin 0 dan azan tidak berbunyi sama sekali.
+        private val AZAN_RAW = mapOf(
+            "azan_makkah" to R.raw.azan_makkah,
+            "azan_madinah" to R.raw.azan_madinah,
+            "azan_mishary" to R.raw.azan_mishary,
+            "azan_subuh" to R.raw.azan_subuh,
+        )
+
         fun putarAudioAzan(context: Context, waktuSalat: String, pilihanResName: String) {
             try {
                 hentikanAudio()
@@ -198,16 +208,12 @@ class AzanReceiver : BroadcastReceiver() {
                     add("azan_umum")
                 }
 
-                // Cek via getIdentifier, lalu fallback ke R.raw langsung jika tersedia
-                var resId = kandidatFile
-                    .map { name -> context.resources.getIdentifier(name, "raw", context.packageName) }
-                    .firstOrNull { id -> id != 0 } ?: 0
-
-                // Referensi langsung ke R.raw (bukan getIdentifier) supaya resource tidak
-                // dihapus ShrinkResources saat build AAB — sekaligus fallback bila refleksi gagal
-                if (resId == 0) {
-                    resId = R.raw.azan_makkah
-                }
+                // Lookup via peta statis AZAN_RAW (bukan getIdentifier) supaya file mp3
+                // tidak dihapus ShrinkResources dari build release/AAB
+                val resId = kandidatFile
+                    .mapNotNull { name -> AZAN_RAW[name] }
+                    .firstOrNull { id -> id != 0 }
+                    ?: R.raw.azan_makkah
 
                 mediaPlayer = MediaPlayer().apply {
                     setAudioAttributes(
