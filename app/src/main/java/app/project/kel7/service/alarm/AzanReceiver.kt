@@ -203,11 +203,10 @@ class AzanReceiver : BroadcastReceiver() {
                     .map { name -> context.resources.getIdentifier(name, "raw", context.packageName) }
                     .firstOrNull { id -> id != 0 } ?: 0
 
-                // Pastikan R.raw direferensikan langsung agar tidak dihapus ShrinkResources saat build AAB
+                // Referensi langsung ke R.raw (bukan getIdentifier) supaya resource tidak
+                // dihapus ShrinkResources saat build AAB — sekaligus fallback bila refleksi gagal
                 if (resId == 0) {
-                    resId = runCatching {
-                        context.resources.getIdentifier("azan_makkah", "raw", context.packageName)
-                    }.getOrDefault(0)
+                    resId = R.raw.azan_makkah
                 }
 
                 mediaPlayer = MediaPlayer().apply {
