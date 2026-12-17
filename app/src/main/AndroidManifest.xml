@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Foreground service pemutar suara azan (type mediaPlayback) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".JejakIbadahApplication"
@@ -47,6 +50,13 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Foreground service pemutar suara azan — proses dijamin aktif selama
+             azan berbunyi supaya tidak dibekukan/dibunuh sistem di background -->
+        <service
+            android:name=".service.alarm.AzanPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Penerima pengingat puasa sunnah & hari besar Islam + penjadwalan ulang pasca-reboot -->
         <receiver

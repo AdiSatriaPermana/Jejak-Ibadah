@@ -8,9 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -28,7 +25,8 @@ class AzanReceiver : BroadcastReceiver() {
         }
 
         if (intent.action == ACTION_STOP_AZAN) {
-            hentikanAudio()
+            hentikanAudio() // hentikan MediaPlayer (player dipakai bareng AzanPlaybackService)
+            AzanPlaybackService.hentikanAzan(context) // pastikan foreground service ikut berhenti
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
             return
         }
@@ -48,8 +46,17 @@ class AzanReceiver : BroadcastReceiver() {
                 // Mati: notifikasi senyap
             }
             else -> {
-                // Suara adzan: putar audio azan lewat MediaPlayer
-                putarAudioAzan(context, waktuSalat, prefs.getAudioAzanSync())
+                // Suara adzan: putar lewat foreground service supaya proses tidak
+                // dibekukan/dibunuh sistem saat aplikasi di background — inilah akar
+                // "suara azan hanya keluar saat aplikasi dibuka".
+                try {
+                    AzanPlaybackService.mulai(context, waktuSalat, isTest, prefs.getAudioAzanSync())
+                } catch (_: Exception) {
+                    // Fallback: foreground service tidak boleh dinyalakan dari
+                    // background (ForegroundServiceStartNotAllowedException) atau
+                    // gagal start → putar dengan cara lama dari receiver.
+                    putarAudioAzan(context, waktuSalat, prefs.getAudioAzanSync())
+                }
             }
         }
 
@@ -183,74 +190,17 @@ class AzanReceiver : BroadcastReceiver() {
         private const val CHANNEL_ID_SENYAP = "channel_azan_senyap"
         private const val NOTIFICATION_ID = 2026
 
-        private var mediaPlayer: MediaPlayer? = null
-
-        // Peta statis name -> R.raw. DAFTAR INI WAJIB: ShrinkResources menghapus file mp3
-        // azan yang hanya diakses refleksi getIdentifier() dari build release/AAB —
-        // akibatnya di HP user getIdentifier balikin 0 dan azan tidak berbunyi sama sekali.
-        private val AZAN_RAW = mapOf(
-            "azan_makkah" to R.raw.azan_makkah,
-            "azan_madinah" to R.raw.azan_madinah,
-            "azan_mishary" to R.raw.azan_mishary,
-            "azan_subuh" to R.raw.azan_subuh,
-        )
+        // Peta statis AZAN_RAW & logika pemutaran audio (MediaPlayer/USAGE_ALARM)
+        // sudah PINDAH ke AzanPlaybackService — satu sumber kebenaran untuk
+        // foreground service maupun fallback. Method di bawah hanya delegasi
+        // agar pemanggil lama (mis. test preview di SettingsScreen) tetap jalan.
 
         fun putarAudioAzan(context: Context, waktuSalat: String, pilihanResName: String) {
-            try {
-                hentikanAudio()
-                val kandidatFile = buildList {
-                    if (waktuSalat.uppercase() == "SUBUH") {
-                        add("azan_subuh")
-                    }
-                    add(pilihanResName)
-                    add("azan_makkah")
-                    add("azan_madinah")
-                    add("azan_umum")
-                }
-
-                // Lookup via peta statis AZAN_RAW (bukan getIdentifier) supaya file mp3
-                // tidak dihapus ShrinkResources dari build release/AAB
-                val resId = kandidatFile
-                    .mapNotNull { name -> AZAN_RAW[name] }
-                    .firstOrNull { id -> id != 0 }
-                    ?: R.raw.azan_makkah
-
-                mediaPlayer = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    if (resId != 0) {
-                        val afd = context.resources.openRawResourceFd(resId) ?: return
-                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                        afd.close()
-                    } else {
-                        val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                        setDataSource(context, fallbackUri)
-                    }
-                    setVolume(1.0f, 1.0f)
-                    setOnCompletionListener { hentikanAudio() }
-                    prepare()
-                    start()
-                }
-            } catch (_: Exception) {
-                hentikanAudio()
-            }
+            AzanPlaybackService.putarAudioAzan(context, waktuSalat, pilihanResName)
         }
 
         fun hentikanAudio() {
-            try {
-                mediaPlayer?.let {
-                    if (it.isPlaying) it.stop()
-                    it.release()
-                }
-            } catch (_: Exception) {
-            } finally {
-                mediaPlayer = null
-            }
+            AzanPlaybackService.hentikanAudio()
         }
     }
 }

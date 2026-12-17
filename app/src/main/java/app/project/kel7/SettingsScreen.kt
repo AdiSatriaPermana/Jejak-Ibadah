@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import app.project.kel7.data.local.SalatPreferences
 import app.project.kel7.service.alarm.AzanAlarmScheduler
+import app.project.kel7.service.alarm.AzanPlaybackService
 import app.project.kel7.service.alarm.AzanReceiver
 import app.project.kel7.service.location.LocationTracker
 import app.project.kel7.ui.components.settings.AccountSection
@@ -737,11 +738,24 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = {
                                     salatPrefs.simpanAudioAzan(resName)
-                                    AzanReceiver.putarAudioAzan(
-                                        context = context,
-                                        waktuSalat = if (resName == "azan_subuh") "SUBUH" else "MAGRIB",
-                                        pilihanResName = resName
-                                    )
+                                    // Pratinjau lewat foreground service yang SAMA
+                                    // dengan jalur azan asli, agar tes di perangkat
+                                    // mencerminkan perilaku sebenarnya.
+                                    try {
+                                        AzanPlaybackService.mulai(
+                                            context = context,
+                                            waktuSalat = if (resName == "azan_subuh") "SUBUH" else "MAGRIB",
+                                            isTest = true,
+                                            pilihanResName = resName
+                                        )
+                                    } catch (_: Exception) {
+                                        // Fallback bila foreground service tidak bisa dinyalakan
+                                        AzanReceiver.putarAudioAzan(
+                                            context = context,
+                                            waktuSalat = if (resName == "azan_subuh") "SUBUH" else "MAGRIB",
+                                            pilihanResName = resName
+                                        )
+                                    }
                                 },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
@@ -761,6 +775,7 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         AzanReceiver.hentikanAudio()
+                        AzanPlaybackService.hentikanAzan(context) // hentikan juga foreground service
                         showAzanPickerSheet = false
                     },
                     shape = RoundedCornerShape(14.dp),
