@@ -85,20 +85,16 @@ class MainActivity : ComponentActivity() {
                 val introDone = preferences.introDone.first()
                 val masuk = preferences.isLoggedIn.first()
                 val onboarding = preferences.onboardingDone.first()
-                val savedTab = preferences.currentTab.first()
 
+                // Aplikasi SELALU dibuka di Beranda. Tab terakhir yang dipakai
+                // tidak lagi dipulihkan sebagai startDestination agar tidak ada
+                // navigasi "lompat" saat aplikasi diluncurkan ulang dari recent apps.
                 startDestination = if (!introDone) {
                     Routes.WELCOME
                 } else if (!onboarding && !masuk) {
                     Routes.ONBOARDING
                 } else {
-                    when (savedTab) {
-                        0 -> Routes.BERANDA
-                        1 -> Routes.JEJAK
-                        2 -> Routes.DZIKIR
-                        3 -> Routes.KIBLAT
-                        else -> Routes.BERANDA
-                    }
+                    Routes.BERANDA
                 }
             }
 
