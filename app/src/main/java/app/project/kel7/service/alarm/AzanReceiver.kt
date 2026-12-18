@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -25,43 +26,47 @@ class AzanReceiver : BroadcastReceiver() {
         }
 
         if (intent.action == ACTION_STOP_AZAN) {
-            hentikanAudio() // hentikan MediaPlayer (player dipakai bareng AzanPlaybackService)
-            AzanPlaybackService.hentikanAzan(context) // pastikan foreground service ikut berhenti
+            hentikanAudio()
+            AzanPlaybackService.hentikanAzan(context)
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
             return
         }
 
-        val waktuSalat = intent.getStringExtra(EXTRA_WAKTU_SALAT) ?: "MAGRIB"
-        val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
-        val prefs = SalatPreferences(context)
-        val modeNotifikasi = prefs.getModeAzanSync()
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "JejakIbadah:AzanWakeLock"
+        )
+        wakeLock.acquire(10_000L)
 
-        tampilkanNotifikasi(context, waktuSalat, isTest, modeNotifikasi)
+        try {
+            val waktuSalat = intent.getStringExtra(EXTRA_WAKTU_SALAT) ?: "MAGRIB"
+            val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
+            val prefs = SalatPreferences(context)
+            val modeNotifikasi = prefs.getModeAzanSync()
 
-        when (modeNotifikasi) {
-            SalatPreferences.MODE_GETAR -> {
-                // Getar: hanya notifikasi + getaran, tanpa audio azan
-            }
-            SalatPreferences.MODE_MATI -> {
-                // Mati: notifikasi senyap
-            }
-            else -> {
-                // Suara adzan: putar lewat foreground service supaya proses tidak
-                // dibekukan/dibunuh sistem saat aplikasi di background — inilah akar
-                // "suara azan hanya keluar saat aplikasi dibuka".
-                try {
-                    AzanPlaybackService.mulai(context, waktuSalat, isTest, prefs.getAudioAzanSync())
-                } catch (_: Exception) {
-                    // Fallback: foreground service tidak boleh dinyalakan dari
-                    // background (ForegroundServiceStartNotAllowedException) atau
-                    // gagal start → putar dengan cara lama dari receiver.
-                    putarAudioAzan(context, waktuSalat, prefs.getAudioAzanSync())
+            tampilkanNotifikasi(context, waktuSalat, isTest, modeNotifikasi)
+
+            when (modeNotifikasi) {
+                SalatPreferences.MODE_GETAR, SalatPreferences.MODE_MATI -> {
+                    // Getar / senyap: hanya notifikasi tanpa audio azan
+                }
+                else -> {
+                    try {
+                        AzanPlaybackService.mulai(context, waktuSalat, isTest, prefs.getAudioAzanSync())
+                    } catch (_: Exception) {
+                        putarAudioAzan(context, waktuSalat, prefs.getAudioAzanSync())
+                    }
                 }
             }
-        }
 
-        if (!isTest) {
-            AzanAlarmScheduler(context).jadwalkanSemuaHarian()
+            if (!isTest) {
+                AzanAlarmScheduler(context).jadwalkanSemuaHarian()
+            }
+        } finally {
+            if (wakeLock.isHeld) {
+                wakeLock.release()
+            }
         }
     }
 
@@ -114,7 +119,7 @@ class AzanReceiver : BroadcastReceiver() {
             .setContentText("Hayya 'alas-salah — Mari dirikan salat $namaSalatFormatted tepat waktu.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setSilent(mode != SalatPreferences.MODE_GETAR) // Pastikan sistem tidak menimpa suara MediaPlayer
+            .setSilent(mode != SalatPreferences.MODE_GETAR)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
             .apply {
@@ -137,10 +142,8 @@ class AzanReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-            // Hapus channel lama yang sempat terkunci memakai suara default burung
             manager.deleteNotificationChannel("channel_azan_salat")
 
-            // Channel utama v2: setSound(null, null) karena suara adzan diputar penuh oleh MediaPlayer
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
@@ -189,11 +192,6 @@ class AzanReceiver : BroadcastReceiver() {
         private const val CHANNEL_ID_GETAR = "channel_azan_getar"
         private const val CHANNEL_ID_SENYAP = "channel_azan_senyap"
         private const val NOTIFICATION_ID = 2026
-
-        // Peta statis AZAN_RAW & logika pemutaran audio (MediaPlayer/USAGE_ALARM)
-        // sudah PINDAH ke AzanPlaybackService — satu sumber kebenaran untuk
-        // foreground service maupun fallback. Method di bawah hanya delegasi
-        // agar pemanggil lama (mis. test preview di SettingsScreen) tetap jalan.
 
         fun putarAudioAzan(context: Context, waktuSalat: String, pilihanResName: String) {
             AzanPlaybackService.putarAudioAzan(context, waktuSalat, pilihanResName)

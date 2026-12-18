@@ -1,10 +1,12 @@
 package app.project.kel7.service.alarm
 
 import android.app.AlarmManager
+import android.app.AlarmManager.AlarmClockInfo
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import app.project.kel7.MainActivity
 import app.project.kel7.data.local.SalatPreferences
 import app.project.kel7.domain.PrayerTimeCalculator
 import java.util.Calendar
@@ -23,34 +25,32 @@ class AzanAlarmScheduler(private val context: Context) {
 
         val pi = pendingIntent(waktuSalat) ?: return
 
+        val showIntent = PendingIntent.getActivity(
+            context,
+            waktuSalat.uppercase().hashCode() + 1000,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        targetMillis,
-                        pi
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        targetMillis,
-                        pi
-                    )
-                }
-            } else {
+            val alarmClockInfo = AlarmClockInfo(targetMillis, showIntent)
+            alarmManager.setAlarmClock(alarmClockInfo, pi)
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     targetMillis,
                     pi
                 )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    targetMillis,
+                    pi
+                )
             }
-        } catch (e: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                targetMillis,
-                pi
-            )
         }
     }
 
